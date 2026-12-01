@@ -192,82 +192,182 @@ async function getStoreSettings() {
 }
 
 
-function gerarCupom80mm({ saleId, settings, items, subtotal, discount, addition, total, payment }: any) {
-  const height = Math.max(120, 90 + items.length * 9)
-  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: [80, height] })
+// ── Layout de recibo térmico 59mm ──────────────────────────────────────────
+const CUPOM_W = 59          // largura do papel (59mm)
+const CUPOM_M = 4           // margem lateral
+const CUPOM_R = CUPOM_W - CUPOM_M  // x alinhado à direita (55)
+const CUPOM_C = CUPOM_W / 2        // centro (29.5)
+
+function cupomFit(doc: any, text: any, maxWidth: number) {
+  const str = String(text ?? '')
+  if (doc.getTextWidth(str) <= maxWidth) return str
+  let out = str
+  while (out.length > 0 && doc.getTextWidth(`${out}...`) > maxWidth) out = out.slice(0, -1)
+  return out ? `${out}...` : ''
+}
+
+function cupomDash(doc: any, y: number) {
+  doc.setDrawColor(150, 150, 150)
+  doc.setLineDashPattern([1.2, 1.2], 0)
+  doc.line(CUPOM_M, y, CUPOM_R, y)
+  doc.setLineDashPattern([], 0)
+  doc.setDrawColor(0, 0, 0)
+}
+
+function renderCupom59(
+  doc: any,
+  m: {
+    loja: string
+    logo?: string | null
+    titulo: string
+    cabecalho: string[]
+    detalhes: string[]
+    linhas: { nome: string; detalhe?: string; valor?: string }[]
+    subtotal: number
+    desconto: number
+    acrescimo: number
+    total: number
+    pagamento: string
+  }
+) {
+  const lineW = CUPOM_W - CUPOM_M * 2
   let y = 7
 
-  doc.setFont('helvetica', 'bold')
-  doc.setFontSize(11)
-  doc.text(settings.store_name || 'Bazar Eletrônicos', 40, y, { align: 'center' })
-  y += 5
-
-  doc.setFont('helvetica', 'normal')
-  doc.setFontSize(8)
-
-  if (settings.cnpj) {
-    doc.text(`CNPJ: ${settings.cnpj}`, 40, y, { align: 'center' })
-    y += 4
-  }
-
-  if (settings.address) {
-    doc.text(String(settings.address).slice(0, 44), 40, y, { align: 'center' })
-    y += 4
-  }
-
-  if (settings.phone) {
-    doc.text(settings.phone, 40, y, { align: 'center' })
-    y += 4
-  }
-
-  doc.text('----------------------------------------', 40, y, { align: 'center' })
-  y += 4
-  doc.setFont('helvetica', 'bold')
-  doc.text('CUPOM NÃO FISCAL', 40, y, { align: 'center' })
-  y += 4
-
-  doc.setFont('helvetica', 'normal')
-  doc.text(`Venda: ${String(saleId).slice(0, 8)}`, 4, y)
-  y += 4
-  doc.text(`Data: ${new Date().toLocaleString('pt-BR')}`, 4, y)
-  y += 4
-  doc.text('----------------------------------------', 40, y, { align: 'center' })
-  y += 4
-
-  items.forEach((item: CartItem) => {
-    const totalItem = item.quantity * item.unit_price - item.discount
+  if (m.logo) {
+    try {
+      const fmt = m.logo.startsWith('data:image/jpeg') || m.logo.startsWith('data:image/jpg') ? 'JPEG' : 'PNG'
+      doc.addImage(m.logo, fmt, (CUPOM_W - 24) / 2, y, 24, 14)
+      y += 17
+    } catch {}
+  } else {
     doc.setFont('helvetica', 'bold')
-    doc.text(item.product.name.slice(0, 32), 4, y)
-    y += 4
-    doc.setFont('helvetica', 'normal')
-    doc.text(`${item.quantity} x ${money(item.unit_price)}`, 4, y)
-    doc.text(money(totalItem), 76, y, { align: 'right' })
-    y += 5
+    doc.setFontSize(11)
+    doc.text(cupomFit(doc, m.loja, lineW), CUPOM_C, y, { align: 'center' })
+    y += 4.8
+  }
+
+  doc.setFont('helvetica', 'normal')
+  doc.setFontSize(7.5)
+
+  m.cabecalho.forEach((campo) => {
+    const quebras = doc.splitTextToSize(String(campo), lineW)
+    quebras.forEach((ln: string) => {
+      doc.text(ln, CUPOM_C, y, { align: 'center' })
+      y += 3.8
+    })
   })
 
-  doc.text('----------------------------------------', 40, y, { align: 'center' })
-  y += 4
-  doc.text('Subtotal', 4, y)
-  doc.text(money(subtotal), 76, y, { align: 'right' })
-  y += 4
-  doc.text('Desconto', 4, y)
-  doc.text(money(discount), 76, y, { align: 'right' })
-  y += 4
-  doc.text('Acréscimo', 4, y)
-  doc.text(money(addition), 76, y, { align: 'right' })
-  y += 4
+  y += 1
+  cupomDash(doc, y)
+  y += 5
+
   doc.setFont('helvetica', 'bold')
-  doc.setFontSize(10)
-  doc.text('TOTAL', 4, y)
-  doc.text(money(total), 76, y, { align: 'right' })
+  doc.setFontSize(8.5)
+  doc.text(m.titulo, CUPOM_C, y, { align: 'center' })
   y += 5
+
   doc.setFont('helvetica', 'normal')
-  doc.setFontSize(8)
-  doc.text(`Pagamento: ${payment}`, 4, y)
+  doc.setFontSize(7.5)
+  m.detalhes.forEach((linha) => {
+    doc.text(cupomFit(doc, linha, lineW), CUPOM_M, y)
+    y += 3.8
+  })
+
+  y += 1
+  cupomDash(doc, y)
   y += 5
-  doc.text('Obrigado pela preferência!', 40, y, { align: 'center' })
-  y += 4
-  doc.text('Volte sempre.', 40, y, { align: 'center' })
+
+  m.linhas.forEach((item) => {
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(7.5)
+    doc.text(cupomFit(doc, item.nome, lineW), CUPOM_M, y)
+    y += 3.8
+    if (item.detalhe !== undefined || item.valor !== undefined) {
+      doc.setFont('helvetica', 'normal')
+      doc.setFontSize(7.5)
+      if (item.detalhe) doc.text(cupomFit(doc, item.detalhe, lineW / 2), CUPOM_M, y)
+      if (item.valor) doc.text(item.valor, CUPOM_R, y, { align: 'right' })
+      y += 4.8
+    }
+  })
+
+  y += 1
+  cupomDash(doc, y)
+  y += 5
+
+  doc.setFont('helvetica', 'normal')
+  doc.setFontSize(7.5)
+  doc.text('Subtotal', CUPOM_M, y)
+  doc.text(money(m.subtotal), CUPOM_R, y, { align: 'right' })
+  y += 3.8
+  doc.text('Desconto', CUPOM_M, y)
+  doc.text(money(m.desconto), CUPOM_R, y, { align: 'right' })
+  y += 3.8
+  doc.text('Acréscimo', CUPOM_M, y)
+  doc.text(money(m.acrescimo), CUPOM_R, y, { align: 'right' })
+  y += 5
+
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(9.5)
+  doc.text('TOTAL', CUPOM_M, y)
+  doc.text(money(m.total), CUPOM_R, y, { align: 'right' })
+  y += 5
+
+  doc.setFont('helvetica', 'normal')
+  doc.setFontSize(7.5)
+  doc.text(cupomFit(doc, `Pagamento: ${m.pagamento}`, lineW), CUPOM_M, y)
+  y += 5
+
+  cupomDash(doc, y)
+  y += 5
+
+  doc.text('Obrigado pela preferência!', CUPOM_C, y, { align: 'center' })
+  y += 3.8
+  doc.text('Volte sempre.', CUPOM_C, y, { align: 'center' })
+  y += 4.5
+
+  doc.setFont('helvetica', 'italic')
+  doc.text(`*** ${cupomFit(doc, m.loja, lineW - 10)} ***`, CUPOM_C, y, { align: 'center' })
+
+  return y
+}
+
+function gerarCupom59mm({ saleId, settings, items, subtotal, discount, addition, total, payment }: any) {
+  const linhas = (items || []).map((item: CartItem) => {
+    const totalItem = item.quantity * item.unit_price - item.discount
+    return {
+      nome: item.product.name,
+      detalhe: `${item.quantity} x ${money(item.unit_price)}`,
+      valor: money(totalItem)
+    }
+  })
+
+  const modelo = {
+    loja: settings.store_name || 'Bazar Eletrônicos',
+    logo: null as string | null,
+    titulo: 'CUPOM NÃO FISCAL',
+    cabecalho: [
+      settings.cnpj ? `CNPJ: ${settings.cnpj}` : '',
+      settings.address ? String(settings.address) : '',
+      settings.phone ? String(settings.phone) : ''
+    ].filter(Boolean),
+    detalhes: [
+      `Venda: ${String(saleId).slice(0, 8)}`,
+      `Data: ${new Date().toLocaleString('pt-BR')}`
+    ],
+    linhas,
+    subtotal: Number(subtotal || 0),
+    desconto: Number(discount || 0),
+    acrescimo: Number(addition || 0),
+    total: Number(total || 0),
+    pagamento: String(payment || '-')
+  }
+
+  // Mede a altura exata numa folha de prova e re-renderiza no tamanho final
+  const probe = new jsPDF({ orientation: 'portrait', unit: 'mm', format: [CUPOM_W, 60] })
+  const fim = renderCupom59(probe, modelo)
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: [CUPOM_W, Math.max(90, fim + 6)] })
+  renderCupom59(doc, modelo)
 
   doc.save(`cupom-${String(saleId).slice(0, 8)}.pdf`)
 }
@@ -343,88 +443,42 @@ async function gerarReciboVendaPorId(saleId: string) {
     .eq('sale_id', saleId)
 
   const items = saleItems || []
-  const height = Math.max(120, 88 + items.length * 10)
-  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: [80, height] })
-  let y = 7
 
   const logo = await imageUrlToDataUrl(settings.logo_url || '')
-  if (logo) {
-    try {
-      doc.addImage(logo, 'PNG', 24, y, 32, 18)
-      y += 22
-    } catch {}
-  } else {
-    doc.setFont('helvetica', 'bold')
-    doc.setFontSize(11)
-    doc.text(settings.store_name || 'Bazar Eletrônicos', 40, y, { align: 'center' })
-    y += 5
+
+  const modelo = {
+    loja: settings.store_name || 'Bazar Eletrônicos',
+    logo,
+    titulo: 'RECIBO / CUPOM NÃO FISCAL',
+    cabecalho: [
+      settings.cnpj ? `CNPJ: ${settings.cnpj}` : '',
+      settings.phone ? `Tel: ${settings.phone}` : ''
+    ].filter(Boolean),
+    detalhes: [
+      `Venda: ${String(sale.id).slice(0, 8)}`,
+      `Data: ${new Date(sale.created_at).toLocaleString('pt-BR')}`,
+      `Cliente: ${sale.customers?.name || 'Não informado'}`
+    ],
+    linhas: items.map((item: any) => {
+      const totalItem = Number(item.total || (Number(item.quantity || 0) * Number(item.unit_price || 0)))
+      return {
+        nome: String(item.products?.name || 'Produto'),
+        detalhe: `${item.quantity} x ${money(item.unit_price)}`,
+        valor: money(totalItem)
+      }
+    }),
+    subtotal: Number(sale.subtotal || 0),
+    desconto: Number(sale.discount || 0),
+    acrescimo: Number(sale.addition || 0),
+    total: Number(sale.total || 0),
+    pagamento: String(sale.payment_method || '-')
   }
 
-  doc.setFont('helvetica', 'normal')
-  doc.setFontSize(8)
-
-  if (settings.cnpj) {
-    doc.text(`CNPJ: ${settings.cnpj}`, 40, y, { align: 'center' })
-    y += 4
-  }
-
-  if (settings.phone) {
-    doc.text(`Tel: ${settings.phone}`, 40, y, { align: 'center' })
-    y += 4
-  }
-
-  doc.text('----------------------------------------', 40, y, { align: 'center' })
-  y += 4
-
-  doc.setFont('helvetica', 'bold')
-  doc.text('RECIBO / CUPOM NÃO FISCAL', 40, y, { align: 'center' })
-  y += 5
-
-  doc.setFont('helvetica', 'normal')
-  doc.text(`Venda: ${String(sale.id).slice(0, 8)}`, 4, y)
-  y += 4
-  doc.text(`Data: ${new Date(sale.created_at).toLocaleString('pt-BR')}`, 4, y)
-  y += 4
-  doc.text(`Cliente: ${sale.customers?.name || 'Não informado'}`, 4, y)
-  y += 5
-
-  doc.text('----------------------------------------', 40, y, { align: 'center' })
-  y += 4
-
-  items.forEach((item: any) => {
-    const totalItem = Number(item.total || (Number(item.quantity || 0) * Number(item.unit_price || 0)))
-    doc.setFont('helvetica', 'bold')
-    doc.text(String(item.products?.name || 'Produto').slice(0, 32), 4, y)
-    y += 4
-    doc.setFont('helvetica', 'normal')
-    doc.text(`${item.quantity} x ${money(item.unit_price)}`, 4, y)
-    doc.text(money(totalItem), 76, y, { align: 'right' })
-    y += 5
-  })
-
-  doc.text('----------------------------------------', 40, y, { align: 'center' })
-  y += 4
-  doc.text('Subtotal', 4, y)
-  doc.text(money(sale.subtotal || 0), 76, y, { align: 'right' })
-  y += 4
-  doc.text('Desconto', 4, y)
-  doc.text(money(sale.discount || 0), 76, y, { align: 'right' })
-  y += 4
-  doc.text('Acréscimo', 4, y)
-  doc.text(money(sale.addition || 0), 76, y, { align: 'right' })
-  y += 4
-
-  doc.setFont('helvetica', 'bold')
-  doc.setFontSize(10)
-  doc.text('TOTAL', 4, y)
-  doc.text(money(sale.total || 0), 76, y, { align: 'right' })
-  y += 5
-
-  doc.setFont('helvetica', 'normal')
-  doc.setFontSize(8)
-  doc.text(`Pagamento: ${sale.payment_method || '-'}`, 4, y)
-  y += 5
-  doc.text('Obrigado pela preferência!', 40, y, { align: 'center' })
+  // Mede a altura exata numa folha de prova e re-renderiza no tamanho final
+  const probe = new jsPDF({ orientation: 'portrait', unit: 'mm', format: [CUPOM_W, 60] })
+  const fim = renderCupom59(probe, modelo)
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: [CUPOM_W, Math.max(90, fim + 6)] })
+  renderCupom59(doc, modelo)
 
   doc.save(`recibo-venda-${String(sale.id).slice(0, 8)}.pdf`)
 }
@@ -1834,7 +1888,7 @@ function PDVPage() {
       cash_session_id: cashSession?.id || null
     })
 
-    gerarCupom80mm({
+    gerarCupom59mm({
       saleId: sale.id,
       settings: await getStoreSettings(),
       items: cart,
