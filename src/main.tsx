@@ -1,12 +1,13 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import jsPDF from 'jspdf'
 import * as XLSX from 'xlsx'
 import {
   Banknote, BarChart3, CalendarCheck, Download, Home, LogOut, Menu, Package, PenLine,
-  Receipt, FileText, Save, Search, Settings, ShoppingCart, Trash2, UserRound, Wrench, ClipboardList, X
+  Receipt, FileText, Save, Search, Settings, ShoppingCart, Trash2, Upload, UserRound, Wrench, ClipboardList, X
 } from 'lucide-react'
 import { supabase } from './lib/supabase'
+import { montarCsvProdutos, lerLinhasPlanilha, mapearColunas, parseNumeroPlanilha, parseAtivoPlanilha } from './lib/planilha'
 import './styles.css'
 
 type Page = 'dashboard' | 'caixa' | 'pdv' | 'ordens' | 'financeiro' | 'relatorios' | 'produtos' | 'clientes' | 'romaneios' | 'ordens_servico' | 'historico_cliente' | 'configuracoes'
@@ -2199,6 +2200,8 @@ function ProductsPage() {
   const [message, setMessage] = useState('')
   const [productSearch, setProductSearch] = useState('')
   const [showInactive, setShowInactive] = useState(false)
+  const [importing, setImporting] = useState(false)
+  const fileInputRef = useRef<HTMLInputElement>(null)
 
   async function load() {
     const user_id = await getUserId()
@@ -2284,6 +2287,132 @@ function ProductsPage() {
     setMessage('')
   }
 
+  function exportarCsv() {
+    if (!items.length) return setMessage('Não há produtos para exportar.')
+    const csv = montarCsvProdutos(items)
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `estoque-${today()}.csv`
+    a.click()
+    URL.revokeObjectURL(url)
+    setMessage(`Planilha exportada com ${items.length} produto(s). Edite no Excel e use "Importar planilha".`)
+  }
+
+  async function importarPlanilha(file: File) {
+    if (importing) return
+    setImporting(true)
+    setMessage('')
+    try {
+      const linhas = await lerLinhasPlanilha(file)
+      if (linhas.length < 2) return setMessage('Planilha vazia ou sem linhas de dados.')
+
+      const col = mapearColunas(linhas[0])
+      if (col.nome < 0 && col.id < 0 && col.barras < 0 && col.codigo < 0) {
+        return setMessage('Não encontrei colunas de ID, Nome, Código ou Barras. Exporte a planilha como modelo.')
+      }
+
+      const user_id = await getUserId()
+      const byId = new Map(items.map(p => [String(p.id), p]))
+      const byBarras = new Map(items.filter(p => p.barcode).map(p => [String(p.barcode).toLowerCase().trim(), p]))
+      const byCodigo = new Map(items.filter(p => p.product_code).map(p => [String(p.product_code).toLowerCase().trim(), p]))
+      const byNome = new Map(items.map(p => [p.name.toLowerCase().trim(), p]))
+
+      const updates: { id: string; dados: any; nome: string }[] = []
+      const inserts: any[] = []
+      let ignoradas = 0
+
+      const cel = (linha: any[], campo: string) => (col[campo] >= 0 ? linha[col[campo]] : undefined)
+      const texto = (v: any) => String(v ?? '').trim()
+
+      for (let i = 1; i < linhas.length; i++) {
+        const linha = linhas[i]
+        if (!linha || linha.every(c => String(c ?? '').trim() === '')) continue
+
+        const id = texto(cel(linha, 'id'))
+        const nome = texto(cel(linha, 'nome'))
+        const codigo = texto(cel(linha, 'codigo'))
+        const barras = texto(cel(linha, 'barras'))
+        if (!id && !nome && !codigo && !barras) { ignoradas++; continue }
+
+        const alvo =
+          (id && byId.get(id)) ||
+          (barras && byBarras.get(barras.toLowerCase())) ||
+          (codigo && byCodigo.get(codigo.toLowerCase())) ||
+          (nome && byNome.get(nome.toLowerCase())) ||
+          null
+
+        const estoque = col.estoque >= 0 ? parseNumeroPlanilha(cel(linha, 'estoque')) : null
+        const valorPago = col.valor_pago >= 0 ? parseNumeroPlanilha(cel(linha, 'valor_pago')) : null
+        const valorVenda = col.valor_venda >= 0 ? parseNumeroPlanilha(cel(linha, 'valor_venda')) : null
+        const minimo = col.estoque_minimo >= 0 ? parseNumeroPlanilha(cel(linha, 'estoque_minimo')) : null
+        const ativo = col.ativo >= 0 ? parseAtivoPlanilha(cel(linha, 'ativo')) : null
+
+        if (alvo) {
+          const dados: any = {}
+          if (nome && alvo.name !== nome) dados.name = nome
+          if (codigo !== undefined && col.codigo >= 0) dados.product_code = codigo || null
+          if (barras !== undefined && col.barras >= 0) dados.barcode = barras || null
+          if (col.marca >= 0) dados.brand = texto(cel(linha, 'marca')) || null
+          if (estoque != null) dados.stock = estoque
+          if (valorPago != null) dados.cost_price = valorPago
+          if (valorVenda != null) dados.sale_price = valorVenda
+          if (minimo != null) dados.min_stock = minimo
+          if (ativo != null) dados.is_active = ativo
+          if (Object.keys(dados).length && alvo.id) updates.push({ id: alvo.id, dados, nome: alvo.name })
+        } else if (nome) {
+          inserts.push({
+            user_id,
+            name: nome,
+            product_code: codigo || null,
+            barcode: barras || null,
+            brand: texto(cel(linha, 'marca')) || null,
+            cost_price: valorPago ?? 0,
+            sale_price: valorVenda ?? 0,
+            stock: estoque ?? 0,
+            min_stock: minimo ?? 0,
+            is_active: ativo ?? true
+          })
+        } else {
+          ignoradas++
+        }
+      }
+
+      if (!updates.length && !inserts.length) {
+        return setMessage(`Nada para importar.${ignoradas ? ` ${ignoradas} linha(s) sem correspondência.` : ''}`)
+      }
+
+      const resumo = [
+        updates.length ? `${updates.length} produto(s) atualizado(s)` : '',
+        inserts.length ? `${inserts.length} produto(s) novo(s)` : '',
+        ignoradas ? `${ignoradas} linha(s) ignorada(s)` : ''
+      ].filter(Boolean).join(', ')
+
+      if (!confirm(`Importar planilha "${file.name}"?\n\n${resumo}\n\nContinuar?`)) {
+        return setMessage('Importação cancelada.')
+      }
+
+      let falhas = 0
+      for (const u of updates) {
+        const { error } = await supabase.from('products').update(u.dados).eq('id', u.id).eq('user_id', user_id)
+        if (error) falhas++
+      }
+      if (inserts.length) {
+        const { error } = await supabase.from('products').insert(inserts)
+        if (error) falhas++
+      }
+
+      await load()
+      setMessage(`Importação concluída: ${resumo}.${falhas ? ` ${falhas} falha(s): verifique os dados.` : ''}`)
+    } catch (err: any) {
+      setMessage(`Erro ao importar: ${err?.message || err}`)
+    } finally {
+      setImporting(false)
+      if (fileInputRef.current) fileInputRef.current.value = ''
+    }
+  }
+
   const filteredItems = items.filter(p => {
     if (!showInactive && p.is_active === false) return false
     const q = productSearch.trim().toLowerCase()
@@ -2352,10 +2481,28 @@ function ProductsPage() {
       <section className="panel">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
           <h3>Consultar produtos</h3>
-          <label className="flex items-center gap-2 text-sm cursor-pointer">
-            <input type="checkbox" checked={showInactive} onChange={e => setShowInactive(e.target.checked)} />
-            Mostrar inativos ({inactiveCount})
-          </label>
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" className="btn2" onClick={exportarCsv} disabled={importing}>
+              <Download size={16} className="mr-2" /> Exportar CSV
+            </button>
+            <button type="button" className="btn2" onClick={() => fileInputRef.current?.click()} disabled={importing}>
+              <Upload size={16} className="mr-2" /> {importing ? 'Importando...' : 'Importar planilha'}
+            </button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".csv,.xlsx,.xls,text/csv"
+              className="hidden"
+              onChange={e => {
+                const f = e.target.files?.[0]
+                if (f) importarPlanilha(f)
+              }}
+            />
+            <label className="flex items-center gap-2 text-sm cursor-pointer">
+              <input type="checkbox" checked={showInactive} onChange={e => setShowInactive(e.target.checked)} />
+              Mostrar inativos ({inactiveCount})
+            </label>
+          </div>
         </div>
         <input
           className="input mb-4"
