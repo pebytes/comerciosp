@@ -1118,6 +1118,27 @@ function CashPage() {
   const expected = Number(session?.opening_amount || 0) + entradas - saidas
   const difference = closingAmount === '' ? 0 : Number(closingAmount || 0) - expected
 
+  // Recebimentos (vendas/OS/romaneios pagos) por forma de pagamento no período filtrado
+  const FORMAS_ORDEM = ['Dinheiro', 'Pix', 'Cartão de crédito', 'Cartão de débito', 'Fiado']
+  const recebimentos = entries.filter(e => e.type === 'entrada')
+  const porForma = (Object.values(recebimentos.reduce((acc: Record<string, { nome: string; total: number }>, e) => {
+    const nome = e.payment_method || 'Outros'
+    if (!acc[nome]) acc[nome] = { nome, total: 0 }
+    acc[nome].total += Number(e.amount || 0)
+    return acc
+  }, {})) as { nome: string; total: number }[]).sort((a, b) => {
+    const ia = FORMAS_ORDEM.indexOf(a.nome)
+    const ib = FORMAS_ORDEM.indexOf(b.nome)
+    return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib) || b.total - a.total
+  })
+
+  // Dinheiro que deveria estar na gaveta (não inclui Pix/cartão)
+  const ehDinheiro = (m: string) => (m || '').toLowerCase() === 'dinheiro'
+  const dinheiroEmCaixa =
+    Number(session?.opening_amount || 0)
+    + entries.filter(e => entradaTypes.includes(e.type) && ehDinheiro(e.payment_method)).reduce((a, e) => a + Number(e.amount || 0), 0)
+    - entries.filter(e => saidaTypes.includes(e.type) && ehDinheiro(e.payment_method)).reduce((a, e) => a + Number(e.amount || 0), 0)
+
   async function openCash() {
     const user_id = await getUserId()
     if (await isHomeShopAccount(user_id)) {
@@ -1234,6 +1255,22 @@ function CashPage() {
         <Card title="Saídas" value={money(saidas)} icon={CalendarCheck} />
         <Card title="Valor esperado" value={money(expected)} icon={BarChart3} />
       </div>
+
+      <section className="panel">
+        <h3>Recebimentos por forma de pagamento</h3>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          {porForma.map(f => (
+            <div key={f.nome} className="mini">
+              <p className="text-xs text-gray-500">{f.nome}</p>
+              <b>{money(f.total)}</b>
+            </div>
+          ))}
+          {!porForma.length && <p className="text-sm text-gray-400">Sem recebimentos no período.</p>}
+        </div>
+        <p className="mt-3 text-xs text-gray-500">
+          Dinheiro em caixa (esperado): <b className="text-amber-600">{money(dinheiroEmCaixa)}</b> — valor inicial + entradas em dinheiro − sangrias/saídas em dinheiro (não inclui Pix e cartão, que ficam no extrato).
+        </p>
+      </section>
 
       {homeShopAccount ? (
         <section className="panel">
