@@ -601,16 +601,16 @@ function Login() {
   }
 
   return (
-    <main className="min-h-screen bg-slate-950 text-white flex items-center justify-center p-4 sm:p-6">
-      <form onSubmit={signIn} className="w-full max-w-md rounded-3xl border border-slate-800 bg-slate-900/80 p-5 sm:p-8 shadow-2xl">
-        <div className="h-14 w-14 rounded-2xl bg-emerald-500 flex items-center justify-center font-black text-slate-950 text-2xl">B</div>
+    <main className="min-h-screen bg-gray-100 text-gray-900 flex items-center justify-center p-4 sm:p-6">
+      <form onSubmit={signIn} className="w-full max-w-md rounded-3xl border border-gray-200 bg-white p-5 sm:p-8 shadow-2xl">
+        <div className="h-14 w-14 rounded-2xl bg-yellow-400 flex items-center justify-center font-black text-gray-900 text-2xl">B</div>
         <h1 className="mt-6 text-2xl sm:text-3xl font-bold">Bazar Eletrônicos</h1>
-        <p className="text-slate-400 mt-2">Cada login acessa sua própria loja.</p>
+        <p className="text-gray-500 mt-2">Cada login acessa sua própria loja.</p>
         <label className="label mt-8">E-mail</label>
         <input className="input" value={email} onChange={e => setEmail(e.target.value)} />
         <label className="label mt-4">Senha</label>
         <input className="input" value={password} onChange={e => setPassword(e.target.value)} type="password" />
-        {error && <p className="mt-4 rounded-xl bg-red-500/15 p-3 text-sm text-red-300">{error}</p>}
+        {error && <p className="mt-4 rounded-xl bg-red-500/10 p-3 text-sm text-red-500">{error}</p>}
         <button className="btn mt-6 w-full">Entrar</button>
       </form>
     </main>
@@ -682,7 +682,7 @@ function Sidebar({
       <aside
         className={`
           fixed inset-y-0 left-0 z-50 flex w-[86vw] max-w-72 -translate-x-full flex-col
-          border-r border-slate-800 bg-slate-950 p-4 shadow-2xl transition-all duration-200
+          border-r border-gray-200 bg-gray-100 p-4 shadow-2xl transition-all duration-200
           ${mobileOpen ? 'translate-x-0' : ''}
           lg:static lg:z-auto lg:max-w-none lg:translate-x-0 lg:shadow-none
           ${collapsed ? 'lg:w-20' : 'lg:w-72'}
@@ -690,7 +690,7 @@ function Sidebar({
       >
         <div className="flex items-center justify-between gap-3 px-1 py-3 sm:px-2 sm:py-4">
           <div className="flex min-w-0 items-center gap-3">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-500 text-2xl font-black text-slate-950">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-yellow-400 text-2xl font-black text-gray-900">
               {storeInitial}
             </div>
 
@@ -707,7 +707,7 @@ function Sidebar({
           <button
             type="button"
             onClick={() => setMobileOpen(false)}
-            className="rounded-xl border border-slate-700 p-2 text-slate-300 hover:bg-slate-900 lg:hidden"
+            className="rounded-xl border border-gray-300 p-2 text-gray-500 hover:bg-gray-100 lg:hidden"
             title="Fechar menu"
           >
             <X size={19} />
@@ -716,7 +716,7 @@ function Sidebar({
           <button
             type="button"
             onClick={() => setCollapsed(!collapsed)}
-            className="hidden rounded-xl border border-slate-700 p-2 text-slate-300 hover:bg-slate-900 lg:inline-flex"
+            className="hidden rounded-xl border border-gray-300 p-2 text-gray-500 hover:bg-gray-100 lg:inline-flex"
             title={collapsed ? 'Mostrar menu' : 'Ocultar menu'}
           >
             <Menu size={18} />
@@ -744,7 +744,7 @@ function Sidebar({
         <button
           type="button"
           onClick={logout}
-          className={`nav mt-3 text-red-300 ${collapsed ? 'lg:justify-center lg:px-2' : ''}`}
+          className={`nav mt-3 text-red-500 ${collapsed ? 'lg:justify-center lg:px-2' : ''}`}
           title="Sair"
         >
           <LogOut size={19} className="shrink-0" />
@@ -757,11 +757,11 @@ function Sidebar({
 
 function Header({ title, onOpenMenu }: { title: string; onOpenMenu: () => void }) {
   return (
-    <header className="sticky top-0 z-30 flex min-h-16 items-center gap-3 border-b border-slate-800 bg-slate-900/95 px-3 py-3 backdrop-blur sm:px-4 lg:px-6">
+    <header className="sticky top-0 z-30 flex min-h-16 items-center gap-3 border-b border-gray-200 bg-white/95 px-3 py-3 backdrop-blur sm:px-4 lg:px-6">
       <button
         type="button"
         onClick={onOpenMenu}
-        className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-700 text-slate-200 hover:bg-slate-800 lg:hidden"
+        className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-gray-300 text-gray-700 hover:bg-gray-100 lg:hidden"
         aria-label="Abrir menu"
       >
         <Menu size={21} />
@@ -773,7 +773,7 @@ function Header({ title, onOpenMenu }: { title: string; onOpenMenu: () => void }
 }
 
 function Card({ title, value, icon: Icon }: { title: string, value: string, icon: any }) {
-  return <div className="card flex justify-between items-center"><div><p className="text-slate-400 text-sm">{title}</p><strong className="text-2xl">{value}</strong></div><Icon className="text-emerald-400" /></div>
+  return <div className="card flex justify-between items-center"><div><p className="text-gray-500 text-sm">{title}</p><strong className="text-2xl">{value}</strong></div><Icon className="text-amber-600" /></div>
 }
 
 function aggregateProductsSold(saleItems: any[]) {
@@ -936,7 +936,7 @@ function Dashboard() {
   const periodoLabel = `Últimos ${periodo} dias`
 
   if (loading) {
-    return <div className="panel text-slate-400">Carregando indicadores…</div>
+    return <div className="panel text-gray-500">Carregando indicadores…</div>
   }
 
   return (
@@ -945,13 +945,13 @@ function Dashboard() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="text-lg font-bold">Visão geral · {periodoLabel}</h3>
-          <p className="text-xs text-slate-500">Atualizado em {new Date().toLocaleString('pt-BR')}</p>
+          <p className="text-xs text-gray-400">Atualizado em {new Date().toLocaleString('pt-BR')}</p>
         </div>
         <div className="flex gap-2">
           {(['7', '30', '90'] as const).map(p => (
             <button
               key={p}
-              className={`btn2 min-h-0 px-3 py-1.5 text-xs ${periodo === p ? 'border-emerald-500 text-emerald-300' : ''}`}
+              className={`btn2 min-h-0 px-3 py-1.5 text-xs ${periodo === p ? 'border-yellow-500 text-amber-600' : ''}`}
               onClick={() => setPeriodo(p)}
             >
               {p} dias
@@ -962,16 +962,16 @@ function Dashboard() {
 
       {/* ── KPIs principais ── */}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <KpiCard titulo="Faturamento" valor={money(faturamento)} delta={deltaFat} serie={serieFaturamento} cor="#34d399" icone={Banknote} detalhe={`${vendas.length} venda(s)`} />
-        <KpiCard titulo="Lucro bruto" valor={money(lucroVendas)} delta={faturamento > 0 ? margem : null} serie={serieFaturamento.map((f, i) => f * (margem / 100))} cor="#38bdf8" icone={TrendingUp} detalhe={`Margem ${margem.toFixed(1).replace('.', ',')}%`} />
-        <KpiCard titulo="Ticket médio" valor={money(ticket)} cor="#fbbf24" icone={ShoppingCart} detalhe={`${vendas.length} vendas no período`} serie={serieFaturamento} />
-        <KpiCard titulo="Saldo de caixa" valor={money(saldoCaixa)} cor="#a78bfa" icone={Wallet} detalhe="Lançamentos pagos no período" serie={serieEntradas.map((e, i) => e - serieSaidas[i])} />
+        <KpiCard titulo="Faturamento" valor={money(faturamento)} delta={deltaFat} serie={serieFaturamento} cor="#eab308" icone={Banknote} detalhe={`${vendas.length} venda(s)`} />
+        <KpiCard titulo="Lucro bruto" valor={money(lucroVendas)} delta={faturamento > 0 ? margem : null} serie={serieFaturamento.map((f, i) => f * (margem / 100))} cor="#374151" icone={TrendingUp} detalhe={`Margem ${margem.toFixed(1).replace('.', ',')}%`} />
+        <KpiCard titulo="Ticket médio" valor={money(ticket)} cor="#f59e0b" icone={ShoppingCart} detalhe={`${vendas.length} vendas no período`} serie={serieFaturamento} />
+        <KpiCard titulo="Saldo de caixa" valor={money(saldoCaixa)} cor="#6b7280" icone={Wallet} detalhe="Lançamentos pagos no período" serie={serieEntradas.map((e, i) => e - serieSaidas[i])} />
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <KpiCard titulo="A receber" valor={money(aReceber)} cor="#f472b6" icone={Receipt} detalhe="Fiados em aberto" />
-        <KpiCard titulo="A pagar" valor={money(aPagar)} cor="#fb7185" icone={CalendarCheck} detalhe="Contas em aberto" />
-        <KpiCard titulo="Ordens de serviço" valor={money(ordensPendentes)} cor="#2dd4bf" icone={ClipboardList} detalhe={`${ordens.length} ordens no período`} />
+        <KpiCard titulo="A receber" valor={money(aReceber)} cor="#854d0e" icone={Receipt} detalhe="Fiados em aberto" />
+        <KpiCard titulo="A pagar" valor={money(aPagar)} cor="#dc2626" icone={CalendarCheck} detalhe="Contas em aberto" />
+        <KpiCard titulo="Ordens de serviço" valor={money(ordensPendentes)} cor="#9ca3af" icone={ClipboardList} detalhe={`${ordens.length} ordens no período`} />
         <KpiCard titulo="Valor em estoque" valor={money(valorVenda)} cor="#facc15" icone={Package} detalhe={`Custo: ${money(valorCusto)} · ${produtos.length} itens`} />
       </div>
 
@@ -979,16 +979,16 @@ function Dashboard() {
       <section className="panel">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h3>Faturamento diário</h3>
-          <Legenda series={[{ nome: 'Faturamento', cor: '#34d399' }]} />
+          <Legenda series={[{ nome: 'Faturamento', cor: '#eab308' }]} />
         </div>
-        <LineChart labels={rotulosDia} series={[{ nome: 'Faturamento', valores: serieFaturamento, cor: '#34d399' }]} />
+        <LineChart labels={rotulosDia} series={[{ nome: 'Faturamento', valores: serieFaturamento, cor: '#eab308' }]} />
       </section>
 
       {/* ── Fluxo de caixa ── */}
       <section className="panel">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h3>Fluxo de caixa (entradas × saídas)</h3>
-          <Legenda series={[{ nome: 'Entradas', cor: '#34d399' }, { nome: 'Saídas', cor: '#f43f5e' }]} />
+          <Legenda series={[{ nome: 'Entradas', cor: '#eab308' }, { nome: 'Saídas', cor: '#374151' }]} />
         </div>
         <BarChart labels={rotulosDia} entradas={serieEntradas} saidas={serieSaidas} />
       </section>
@@ -1030,25 +1030,25 @@ function Dashboard() {
               {estoqueBaixo.slice(0, 6).map(p => (
                 <li key={p.id} className="flex justify-between gap-2">
                   <span className="truncate">{p.name}</span>
-                  <b className={Number(p.stock || 0) === 0 ? 'text-red-400' : 'text-yellow-300'}>{p.stock} un</b>
+                  <b className={Number(p.stock || 0) === 0 ? 'text-red-600' : 'text-amber-600'}>{p.stock} un</b>
                 </li>
               ))}
             </ul>
-          ) : <p className="text-sm text-slate-500">Nenhum item abaixo do mínimo. ✅</p>}
+          ) : <p className="text-sm text-gray-400">Nenhum item abaixo do mínimo. ✅</p>}
         </section>
 
-        <section className={`panel ${vencidos.length ? 'border-red-500/40' : ''}`}>
+        <section className={`panel ${vencidos.length ? 'border-red-300' : ''}`}>
           <h3>Produtos vencidos ({vencidos.length})</h3>
           {vencidos.length ? (
             <ul className="space-y-2 text-sm">
               {vencidos.slice(0, 6).map(p => (
                 <li key={p.id} className="flex justify-between gap-2">
                   <span className="truncate">{p.name}</span>
-                  <b className="text-red-400">{brDate(p.validade)}</b>
+                  <b className="text-red-600">{brDate(p.validade)}</b>
                 </li>
               ))}
             </ul>
-          ) : <p className="text-sm text-slate-500">Nenhum produto vencido. ✅</p>}
+          ) : <p className="text-sm text-gray-400">Nenhum produto vencido. ✅</p>}
         </section>
 
         <section className={`panel ${vencendo.length ? 'border-yellow-500/40' : ''}`}>
@@ -1058,11 +1058,11 @@ function Dashboard() {
               {vencendo.slice(0, 6).map(p => (
                 <li key={p.id} className="flex justify-between gap-2">
                   <span className="truncate">{p.name}</span>
-                  <b className="text-yellow-300">{brDate(p.validade)}</b>
+                  <b className="text-amber-600">{brDate(p.validade)}</b>
                 </li>
               ))}
             </ul>
-          ) : <p className="text-sm text-slate-500">Nada vencendo nos próximos 30 dias. ✅</p>}
+          ) : <p className="text-sm text-gray-400">Nada vencendo nos próximos 30 dias. ✅</p>}
         </section>
       </div>
     </div>
@@ -1281,7 +1281,7 @@ function CashPage() {
 
               <div className="mini">
                 Diferença<br/>
-                <b className={difference < 0 ? 'text-red-300' : 'text-emerald-300'}>
+                <b className={difference < 0 ? 'text-red-500' : 'text-amber-600'}>
                   {money(difference)}
                 </b>
               </div>
@@ -1326,12 +1326,12 @@ function CashPage() {
                   {e.sale_id ? (
                     <button className="btn2" onClick={() => gerarReciboVendaPorId(e.sale_id)}>Baixar recibo</button>
                   ) : (
-                    <span className="text-slate-500">-</span>
+                    <span className="text-gray-400">-</span>
                   )}
                 </td>
               </tr>
             ))}
-            {!entries.length && <tr><td colSpan={5} className="text-slate-500">Nenhum lançamento no período.</td></tr>}
+            {!entries.length && <tr><td colSpan={5} className="text-gray-400">Nenhum lançamento no período.</td></tr>}
           </tbody>
         </table>
       </section>
@@ -1521,46 +1521,46 @@ function FinancePage() {
       <section className="panel">
         <h3>Resultado do mês (DRE simplificado) · {month}</h3>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <div className="mini"><p className="text-xs text-slate-400">Receita de vendas</p><b className="text-emerald-300">{money(receitaVendas)}</b></div>
-          <div className="mini"><p className="text-xs text-slate-400">Receita de serviços</p><b className="text-emerald-300">{money(receitaServicos)}</b></div>
-          <div className="mini"><p className="text-xs text-slate-400">Outras receitas</p><b className="text-emerald-300">{money(receitaOutras)}</b></div>
-          <div className="mini"><p className="text-xs text-slate-400">Taxas de cartão</p><b className="text-yellow-300">-{money(taxasCartao)}</b></div>
-          <div className="mini"><p className="text-xs text-slate-400">Despesas do mês</p><b className="text-red-300">{money(despesasMes)}</b></div>
-          <div className="mini"><p className="text-xs text-slate-400">Receita total</p><b>{money(receitaTotal)}</b></div>
-          <div className="mini col-span-full sm:col-span-2 xl:col-span-2 border-emerald-500/40">
-            <p className="text-xs text-slate-400">Resultado líquido</p>
-            <b className={`text-lg ${resultadoMes >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{money(resultadoMes)}</b>
+          <div className="mini"><p className="text-xs text-gray-500">Receita de vendas</p><b className="text-amber-600">{money(receitaVendas)}</b></div>
+          <div className="mini"><p className="text-xs text-gray-500">Receita de serviços</p><b className="text-amber-600">{money(receitaServicos)}</b></div>
+          <div className="mini"><p className="text-xs text-gray-500">Outras receitas</p><b className="text-amber-600">{money(receitaOutras)}</b></div>
+          <div className="mini"><p className="text-xs text-gray-500">Taxas de cartão</p><b className="text-amber-600">-{money(taxasCartao)}</b></div>
+          <div className="mini"><p className="text-xs text-gray-500">Despesas do mês</p><b className="text-red-500">{money(despesasMes)}</b></div>
+          <div className="mini"><p className="text-xs text-gray-500">Receita total</p><b>{money(receitaTotal)}</b></div>
+          <div className="mini col-span-full sm:col-span-2 xl:col-span-2 border-yellow-500/40">
+            <p className="text-xs text-gray-500">Resultado líquido</p>
+            <b className={`text-lg ${resultadoMes >= 0 ? 'text-amber-600' : 'text-red-600'}`}>{money(resultadoMes)}</b>
           </div>
         </div>
       </section>
 
       {/* ── Aging de contas ── */}
       {(vencidas.length > 0 || vencendo.length > 0) && (
-        <section className="panel border-red-500/40">
+        <section className="panel border-red-300">
           <h3>Contas vencidas e a vencer (7 dias)</h3>
           <div className="grid gap-4 xl:grid-cols-2">
             <div>
-              <p className="mb-2 text-xs font-bold uppercase text-red-300">Vencidas ({vencidas.length})</p>
+              <p className="mb-2 text-xs font-bold uppercase text-red-500">Vencidas ({vencidas.length})</p>
               <ul className="space-y-1.5 text-sm">
                 {vencidas.slice(0, 8).map(e => (
                   <li key={e.id} className="flex items-center justify-between gap-2">
-                    <span className="truncate">{e.description} <span className="text-slate-500">· {e.type === 'receber' ? 'a receber' : 'a pagar'}</span></span>
-                    <span className="shrink-0"><b className="text-red-400">{money(e.amount)}</b> <span className="text-xs text-slate-500">{brDate(e.due_date)}</span></span>
+                    <span className="truncate">{e.description} <span className="text-gray-400">· {e.type === 'receber' ? 'a receber' : 'a pagar'}</span></span>
+                    <span className="shrink-0"><b className="text-red-600">{money(e.amount)}</b> <span className="text-xs text-gray-400">{brDate(e.due_date)}</span></span>
                   </li>
                 ))}
-                {vencidas.length > 8 && <li className="text-xs text-slate-500">+ {vencidas.length - 8} outras…</li>}
+                {vencidas.length > 8 && <li className="text-xs text-gray-400">+ {vencidas.length - 8} outras…</li>}
               </ul>
             </div>
             <div>
-              <p className="mb-2 text-xs font-bold uppercase text-yellow-300">Vencem em 7 dias ({vencendo.length})</p>
+              <p className="mb-2 text-xs font-bold uppercase text-amber-600">Vencem em 7 dias ({vencendo.length})</p>
               <ul className="space-y-1.5 text-sm">
                 {vencendo.slice(0, 8).map(e => (
                   <li key={e.id} className="flex items-center justify-between gap-2">
                     <span className="truncate">{e.description}</span>
-                    <span className="shrink-0"><b>{money(e.amount)}</b> <span className="text-xs text-slate-500">{brDate(e.due_date)}</span></span>
+                    <span className="shrink-0"><b>{money(e.amount)}</b> <span className="text-xs text-gray-400">{brDate(e.due_date)}</span></span>
                   </li>
                 ))}
-                {!vencendo.length && <li className="text-xs text-slate-500">Nenhuma conta a vencer.</li>}
+                {!vencendo.length && <li className="text-xs text-gray-400">Nenhuma conta a vencer.</li>}
               </ul>
             </div>
           </div>
@@ -1650,15 +1650,15 @@ function FinancePage() {
         <div className="space-y-3">
           {days.map(d => (
             <div key={d.date} className="grid grid-cols-12 gap-2 items-center text-xs">
-              <div className="col-span-1 text-slate-400">{d.day}</div>
-              <div className="col-span-5 bg-slate-800 rounded-md h-4">
+              <div className="col-span-1 text-gray-500">{d.day}</div>
+              <div className="col-span-5 bg-gray-200 rounded-md h-4">
                 <div className="bar-in h-4" style={{ width: `${(d.entradas / maxBar) * 100}%` }} />
               </div>
-              <div className="col-span-2 text-emerald-300">{money(d.entradas)}</div>
-              <div className="col-span-3 bg-slate-800 rounded-md h-4">
+              <div className="col-span-2 text-amber-600">{money(d.entradas)}</div>
+              <div className="col-span-3 bg-gray-200 rounded-md h-4">
                 <div className="bar-out h-4" style={{ width: `${(d.saidas / maxBar) * 100}%` }} />
               </div>
-              <div className="col-span-1 text-red-300">{money(d.saidas)}</div>
+              <div className="col-span-1 text-red-500">{money(d.saidas)}</div>
             </div>
           ))}
         </div>
@@ -1712,13 +1712,13 @@ function FinancePage() {
               {monthEntries.map(e => (
                 <tr key={e.id}>
                   <td>{new Date(e.paid_at || e.created_at).toLocaleDateString('pt-BR')}</td>
-                  <td>{e.description}{e.notes ? <span className="block text-xs text-slate-500">{e.notes}</span> : null}</td>
+                  <td>{e.description}{e.notes ? <span className="block text-xs text-gray-400">{e.notes}</span> : null}</td>
                   <td>{e.type}</td>
-                  <td><span className="tag-green" style={{ background: 'rgba(56,189,248,.12)', color: '#7dd3fc' }}>{e.category || 'Diversos'}</span></td>
+                  <td><span className="tag-green" style={{ background: 'rgba(234,179,8,.15)', color: '#a16207' }}>{e.category || 'Diversos'}</span></td>
                   <td>{e.payment_method || '-'}</td>
                   <td>{e.customers?.name || e.suppliers?.name || '-'}</td>
                   <td>{money(e.amount)}</td>
-                  <td>{Number(e.fee || 0) > 0 ? <span className="text-yellow-300">{money(e.fee)}</span> : '-'}</td>
+                  <td>{Number(e.fee || 0) > 0 ? <span className="text-amber-600">{money(e.fee)}</span> : '-'}</td>
                   <td>{e.paid_at ? <span className="tag-green">Pago</span> : <span className="tag-yellow">Aberto</span>}</td>
                   <td className="space-x-2 whitespace-nowrap">
                     {!e.paid_at && <button className="btn2" onClick={() => pay(e)}>Baixar</button>}
@@ -1727,7 +1727,7 @@ function FinancePage() {
                   </td>
                 </tr>
               ))}
-              {!monthEntries.length && <tr><td colSpan={10} className="text-slate-500">Nenhum lançamento no mês.</td></tr>}
+              {!monthEntries.length && <tr><td colSpan={10} className="text-gray-400">Nenhum lançamento no mês.</td></tr>}
             </tbody>
           </table>
         </div>
@@ -2305,12 +2305,12 @@ function PDVPage() {
 
   return (
     <div className="space-y-4">
-      {!cashSession && !homeShopAccount && <div className="panel border-yellow-500/40"><h3>Caixa fechado</h3><p className="text-yellow-300">Abra o caixa antes de usar o PDV.</p></div>}
+      {!cashSession && !homeShopAccount && <div className="panel border-yellow-500/40"><h3>Caixa fechado</h3><p className="text-amber-600">Abra o caixa antes de usar o PDV.</p></div>}
     <div className="grid xl:grid-cols-3 gap-4">
       <section className="panel">
         <h3>Buscar produto</h3>
         <div className="relative">
-          <Search className="absolute left-3 top-3.5 text-slate-500" size={18}/>
+          <Search className="absolute left-3 top-3.5 text-gray-400" size={18}/>
           <input
             className="input pl-10"
             placeholder="Nome, código ou código de barras"
@@ -2345,10 +2345,10 @@ function PDVPage() {
           <Package size={16} className="mr-2"/> Cadastrar produto
         </button>
         <div className="mt-4 space-y-2">
-          {filtered.map(p => <button key={p.id} onClick={() => addProduct(p)} className="mini w-full text-left hover:border-emerald-500"><div className="flex justify-between gap-3"><div><b>{p.name}</b><p className="text-xs text-slate-500">Cód: {p.product_code || '-'} • Qtd: {p.stock}</p></div><b>{money(p.sale_price)}</b></div></button>)}
+          {filtered.map(p => <button key={p.id} onClick={() => addProduct(p)} className="mini w-full text-left hover:border-yellow-500"><div className="flex justify-between gap-3"><div><b>{p.name}</b><p className="text-xs text-gray-400">Cód: {p.product_code || '-'} • Qtd: {p.stock}</p></div><b>{money(p.sale_price)}</b></div></button>)}
           {!filtered.length && query.trim() && (
             <div className="mini space-y-3 text-center">
-              <p className="text-sm text-slate-300">Nenhum produto encontrado para <b>"{query.trim()}"</b>.</p>
+              <p className="text-sm text-gray-500">Nenhum produto encontrado para <b>"{query.trim()}"</b>.</p>
               <button className="btn w-full" onClick={() => openQuickAdd(query)}>Cadastrar "{query.trim()}"</button>
             </div>
           )}
@@ -2373,11 +2373,11 @@ function PDVPage() {
           <div className="mini">Subtotal<br/><b>{money(subtotal)}</b></div>
           <div className="mini">Descontos<br/><b>{money(itemDiscount + Number(saleDiscount || 0))}</b></div>
           <div className="mini">Acréscimo<br/><b>{money(Number(addition || 0))}</b></div>
-          <div className="mini">Total<br/><b className="text-2xl text-emerald-300">{money(total)}</b></div>
+          <div className="mini">Total<br/><b className="text-2xl text-amber-600">{money(total)}</b></div>
         </div>
 
         {isCash && cart.length > 0 && (
-          <div className="mt-5 rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4 space-y-3">
+          <div className="mt-5 rounded-xl border border-yellow-500/30 bg-yellow-500/10 p-4 space-y-3">
             <div className="grid md:grid-cols-4 gap-3 items-end">
               <label className="md:col-span-2">
                 <span className="label">Valor pago pelo cliente</span>
@@ -2392,11 +2392,11 @@ function PDVPage() {
                 />
               </label>
               <div className="mini">Valor pago<br/><b>{money(valorPago)}</b></div>
-              <div className={`mini ${troco < 0 ? 'border-red-500/50' : 'border-emerald-500/40'}`}>
+              <div className={`mini ${troco < 0 ? 'border-red-300' : 'border-yellow-500/40'}`}>
                 {troco < 0 ? (
-                  <>Falta<br/><b className="text-2xl text-red-300">{money(-troco)}</b></>
+                  <>Falta<br/><b className="text-2xl text-red-500">{money(-troco)}</b></>
                 ) : (
-                  <>Troco<br/><b className="text-2xl text-emerald-300">{money(troco)}</b></>
+                  <>Troco<br/><b className="text-2xl text-amber-600">{money(troco)}</b></>
                 )}
               </div>
             </div>
@@ -2426,7 +2426,7 @@ function PDVPage() {
           <div className="mb-4 flex items-start justify-between gap-3">
             <div>
               <h3 className="mb-1">Cadastrar produto</h3>
-              <p className="text-xs text-slate-400">Cadastro rápido sem sair do PDV.</p>
+              <p className="text-xs text-gray-500">Cadastro rápido sem sair do PDV.</p>
             </div>
             <button type="button" className="btn2 px-3" onClick={() => setQuickOpen(false)}><X size={16}/></button>
           </div>
@@ -2512,7 +2512,7 @@ function PDVPage() {
             </label>
           </div>
 
-          {quickMessage && <p className="mt-3 mini border-red-500/40 text-red-300">{quickMessage}</p>}
+          {quickMessage && <p className="mt-3 mini border-red-300 text-red-500">{quickMessage}</p>}
 
           <div className="mt-4 grid gap-3 sm:grid-cols-3">
             <button type="button" className="btn2" onClick={() => setQuickOpen(false)}>Cancelar</button>
@@ -2858,7 +2858,7 @@ function ProductsPage() {
 
           <div className="md:col-span-2">
             <label className="label">Margem calculada</label>
-            <div className="input flex items-center justify-between bg-slate-900">
+            <div className="input flex items-center justify-between bg-gray-50">
               {(() => {
                 const custo = Number(form.cost_price || 0)
                 const venda = Number(form.sale_price || 0)
@@ -2866,8 +2866,8 @@ function ProductsPage() {
                 const pct = venda > 0 ? (lucro / venda) * 100 : 0
                 return (
                   <>
-                    <span className="text-slate-400 text-xs">Lucro por unidade: <b className={lucro >= 0 ? 'text-emerald-400' : 'text-red-400'}>{money(lucro)}</b></span>
-                    <b className={pct >= 30 ? 'text-emerald-400' : pct >= 15 ? 'text-yellow-300' : 'text-red-400'}>{pct.toFixed(1).replace('.', ',')}%</b>
+                    <span className="text-gray-500 text-xs">Lucro por unidade: <b className={lucro >= 0 ? 'text-amber-600' : 'text-red-600'}>{money(lucro)}</b></span>
+                    <b className={pct >= 30 ? 'text-amber-600' : pct >= 15 ? 'text-amber-600' : 'text-red-600'}>{pct.toFixed(1).replace('.', ',')}%</b>
                   </>
                 )
               })()}
@@ -2940,10 +2940,10 @@ function ProductsPage() {
                   <td>{p.name}</td>
                   <td>{p.product_code || '-'}</td>
                   <td>{p.barcode || '-'}</td>
-                  <td className={Number(p.stock || 0) <= Number(p.min_stock || 0) ? 'font-bold text-yellow-300' : ''}>{p.stock}</td>
+                  <td className={Number(p.stock || 0) <= Number(p.min_stock || 0) ? 'font-bold text-amber-600' : ''}>{p.stock}</td>
                   <td>{money(p.cost_price)}</td>
                   <td>{money(p.sale_price)}</td>
-                  <td><b className={pct >= 30 ? 'text-emerald-400' : pct >= 15 ? 'text-yellow-300' : 'text-red-400'}>{pct.toFixed(0)}%</b></td>
+                  <td><b className={pct >= 30 ? 'text-amber-600' : pct >= 15 ? 'text-amber-600' : 'text-red-600'}>{pct.toFixed(0)}%</b></td>
                   <td>
                     {p.validade
                       ? <span className={vencido ? 'tag-red' : venceSoon ? 'tag-yellow' : 'tag-green'}>{brDate(p.validade)}</span>
@@ -2959,7 +2959,7 @@ function ProductsPage() {
                 </tr>
                 )
               })}
-              {!filteredItems.length && <tr><td colSpan={11} className="text-slate-500">{items.length ? 'Nenhum produto ativo corresponde à pesquisa.' : 'Nenhum produto cadastrado.'}</td></tr>}
+              {!filteredItems.length && <tr><td colSpan={11} className="text-gray-400">{items.length ? 'Nenhum produto ativo corresponde à pesquisa.' : 'Nenhum produto cadastrado.'}</td></tr>}
             </tbody>
           </table>
         </div>
@@ -3117,7 +3117,7 @@ function CustomersPage() {
                   </td>
                 </tr>
               ))}
-              {!items.length && <tr><td colSpan={6} className="text-slate-500">Nenhum cliente cadastrado.</td></tr>}
+              {!items.length && <tr><td colSpan={6} className="text-gray-400">Nenhum cliente cadastrado.</td></tr>}
             </tbody>
           </table>
         </div>
@@ -3188,14 +3188,14 @@ function SettingsPage() {
 
         <div className="md:col-span-2">
           <label className="label">Logo da empresa</label>
-          <p className="text-sm text-slate-400 mb-2">
+          <p className="text-sm text-gray-500 mb-2">
             Envie a logo da loja. O arquivo pode ter até 50MB. Esta imagem será usada nos PDFs gerados pelo sistema, como romaneio e ordem de serviço.
           </p>
           <input className="input" type="file" accept="image/*" onChange={e => handleLogoUpload(e.target.files?.[0])} />
-          {uploading && <p className="text-sm text-emerald-300 mt-2">Enviando logo...</p>}
+          {uploading && <p className="text-sm text-amber-600 mt-2">Enviando logo...</p>}
           {form.logo_url && (
             <div className="mt-3 flex items-center gap-4">
-              <img src={form.logo_url} alt="Logo" className="h-20 rounded-xl border border-slate-700 bg-white p-2" />
+              <img src={form.logo_url} alt="Logo" className="h-20 rounded-xl border border-gray-300 bg-white p-2" />
               <input className="input" value={form.logo_url || ''} onChange={e => setForm({ ...form, logo_url: e.target.value })} />
             </div>
           )}
@@ -3208,7 +3208,7 @@ function SettingsPage() {
       </div>
 
       <button className="btn mt-4">Salvar</button>
-      {saved && <p className="mt-3 text-sm text-emerald-300">Salvo.</p>}
+      {saved && <p className="mt-3 text-sm text-amber-600">Salvo.</p>}
     </form>
   )
 }
@@ -3360,12 +3360,12 @@ function CustomerHistoryPage() {
 
   function renderSaleItems(saleId: string) {
     const items = saleItems.filter(i => i.sale_id === saleId)
-    if (!items.length) return <span className="text-slate-500">Sem itens vinculados.</span>
+    if (!items.length) return <span className="text-gray-400">Sem itens vinculados.</span>
 
     return (
       <div className="space-y-1">
         {items.map(item => (
-          <div key={item.id} className="text-xs text-slate-400">
+          <div key={item.id} className="text-xs text-gray-500">
             {item.products?.name || 'Produto'} — {item.quantity}x {money(item.unit_price)} = {money(item.total)}
           </div>
         ))}
@@ -3403,10 +3403,10 @@ function CustomerHistoryPage() {
             <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
               <div>
                 <h3 className="mb-1">{customer.name}</h3>
-                <p className="text-sm text-slate-400">CPF/CNPJ: {customer.document || '-'}</p>
-                <p className="text-sm text-slate-400">Contato: {customer.phone || '-'}</p>
-                <p className="text-sm text-slate-400">Endereço: {customer.address || '-'}</p>
-                <p className="text-sm text-slate-400">Obs: {customer.notes || '-'}</p>
+                <p className="text-sm text-gray-500">CPF/CNPJ: {customer.document || '-'}</p>
+                <p className="text-sm text-gray-500">Contato: {customer.phone || '-'}</p>
+                <p className="text-sm text-gray-500">Endereço: {customer.address || '-'}</p>
+                <p className="text-sm text-gray-500">Obs: {customer.notes || '-'}</p>
               </div>
 
               <button className="btn" onClick={openWhatsApp}>
@@ -3416,11 +3416,11 @@ function CustomerHistoryPage() {
           </section>
 
           <div className="grid md:grid-cols-5 gap-4">
-            <div className="card"><p className="text-slate-400">Total gasto</p><strong className="text-2xl">{money(totalSpent)}</strong></div>
-            <div className="card"><p className="text-slate-400">Compras</p><strong className="text-2xl">{validSales.length}</strong></div>
-            <div className="card"><p className="text-slate-400">Fiado aberto</p><strong className="text-2xl">{money(pendingDebt)}</strong></div>
-            <div className="card"><p className="text-slate-400">Pagamentos</p><strong className="text-2xl">{money(paidTotal)}</strong></div>
-            <div className="card"><p className="text-slate-400">Última compra</p><strong className="text-xl">{lastPurchase ? brDate(lastPurchase) : '-'}</strong></div>
+            <div className="card"><p className="text-gray-500">Total gasto</p><strong className="text-2xl">{money(totalSpent)}</strong></div>
+            <div className="card"><p className="text-gray-500">Compras</p><strong className="text-2xl">{validSales.length}</strong></div>
+            <div className="card"><p className="text-gray-500">Fiado aberto</p><strong className="text-2xl">{money(pendingDebt)}</strong></div>
+            <div className="card"><p className="text-gray-500">Pagamentos</p><strong className="text-2xl">{money(paidTotal)}</strong></div>
+            <div className="card"><p className="text-gray-500">Última compra</p><strong className="text-xl">{lastPurchase ? brDate(lastPurchase) : '-'}</strong></div>
           </div>
 
           <section className="panel">
@@ -3447,7 +3447,7 @@ function CustomerHistoryPage() {
                     <td>{money(s.profit)}</td>
                   </tr>
                 ))}
-                {!validSales.length && <tr><td colSpan={6} className="text-slate-500">Nenhuma compra encontrada.</td></tr>}
+                {!validSales.length && <tr><td colSpan={6} className="text-gray-400">Nenhuma compra encontrada.</td></tr>}
               </tbody>
             </table>
           </section>
@@ -3474,7 +3474,7 @@ function CustomerHistoryPage() {
                     <td>{o.is_delivered || o.delivered ? <span className="tag-green">Entregue</span> : <span className="tag-yellow">Pendente</span>}</td>
                   </tr>
                 ))}
-                {!orders.length && <tr><td colSpan={5} className="text-slate-500">Nenhuma ordem encontrada.</td></tr>}
+                {!orders.length && <tr><td colSpan={5} className="text-gray-400">Nenhuma ordem encontrada.</td></tr>}
               </tbody>
             </table>
           </section>
@@ -3502,7 +3502,7 @@ function CustomerHistoryPage() {
                       <td>{f.paid_at ? <span className="tag-green">Pago</span> : <span className="tag-yellow">Aberto</span>}</td>
                     </tr>
                   ))}
-                  {!financial.filter(f => f.type === 'receber' || f.type === 'fiado').length && <tr><td colSpan={5} className="text-slate-500">Nenhum fiado encontrado.</td></tr>}
+                  {!financial.filter(f => f.type === 'receber' || f.type === 'fiado').length && <tr><td colSpan={5} className="text-gray-400">Nenhum fiado encontrado.</td></tr>}
                 </tbody>
               </table>
             </section>
@@ -3527,7 +3527,7 @@ function CustomerHistoryPage() {
                       <td>{money(f.amount)}</td>
                     </tr>
                   ))}
-                  {!financial.filter(f => f.paid_at).length && <tr><td colSpan={4} className="text-slate-500">Nenhum pagamento encontrado.</td></tr>}
+                  {!financial.filter(f => f.paid_at).length && <tr><td colSpan={4} className="text-gray-400">Nenhum pagamento encontrado.</td></tr>}
                 </tbody>
               </table>
             </section>
@@ -3554,7 +3554,7 @@ function CustomerHistoryPage() {
                       <td>{r.notes || '-'}</td>
                     </tr>
                   ))}
-                  {!reservations.length && <tr><td colSpan={5} className="text-slate-500">Nenhuma reserva encontrada.</td></tr>}
+                  {!reservations.length && <tr><td colSpan={5} className="text-gray-400">Nenhuma reserva encontrada.</td></tr>}
                 </tbody>
               </table>
             </section>
@@ -3581,7 +3581,7 @@ function CustomerHistoryPage() {
                       <td>{r.status || '-'}</td>
                     </tr>
                   ))}
-                  {!returns.length && <tr><td colSpan={5} className="text-slate-500">Nenhuma troca/devolução encontrada.</td></tr>}
+                  {!returns.length && <tr><td colSpan={5} className="text-gray-400">Nenhuma troca/devolução encontrada.</td></tr>}
                 </tbody>
               </table>
             </section>
@@ -3610,7 +3610,7 @@ function CustomerHistoryPage() {
                       <td>{w.notes || '-'}</td>
                     </tr>
                   ))}
-                  {!warranties.length && <tr><td colSpan={6} className="text-slate-500">Nenhuma garantia encontrada.</td></tr>}
+                  {!warranties.length && <tr><td colSpan={6} className="text-gray-400">Nenhuma garantia encontrada.</td></tr>}
                 </tbody>
               </table>
             </section>
@@ -3620,7 +3620,7 @@ function CustomerHistoryPage() {
 
       {!customer && !loading && (
         <section className="panel">
-          <p className="text-slate-400">Selecione um cliente para visualizar o histórico completo.</p>
+          <p className="text-gray-500">Selecione um cliente para visualizar o histórico completo.</p>
         </section>
       )}
     </div>
@@ -4052,7 +4052,7 @@ function ServiceOrdersPage() {
                   <td className="space-x-2 whitespace-nowrap"><button className="btn2" onClick={() => generatePDF(o)}>PDF</button><button className="btn2" onClick={() => sendWhatsapp(o)}>WhatsApp</button><button className="btn2" onClick={() => editOrder(o)}>Alterar</button>{Number(o.remaining_balance || 0) > 0 && <button className="btn2" onClick={() => markPaid(o)}>Pago</button>}<button className="btn-danger" onClick={() => deleteOrder(o)}>Excluir</button></td>
                 </tr>
               ))}
-              {!filteredOrders.length && <tr><td colSpan={10} className="text-slate-500">Nenhuma ordem encontrada.</td></tr>}
+              {!filteredOrders.length && <tr><td colSpan={10} className="text-gray-400">Nenhuma ordem encontrada.</td></tr>}
             </tbody>
           </table>
         </div>
@@ -4759,14 +4759,14 @@ function RomaneiosPage({ setPageFromRomaneio }: { setPageFromRomaneio?: (p: Page
 
         <div className="grid md:grid-cols-3 gap-4 mt-5">
           <div className="mini">
-            <p className="text-slate-400">Pix</p>
+            <p className="text-gray-500">Pix</p>
             <strong>41-98464-8144</strong>
             <p>Abqueila Carmo de Lima</p>
             <p>Banco Itaú</p>
           </div>
 
           <div className="mini">
-            <p className="text-slate-400">Total</p>
+            <p className="text-gray-500">Total</p>
             <strong className="text-2xl">{money(total)}</strong>
           </div>
 
@@ -4801,7 +4801,7 @@ function RomaneiosPage({ setPageFromRomaneio }: { setPageFromRomaneio?: (p: Page
               {filtered.map(r => (
                 <tr key={r.id}>
                   <td>
-                    <button className="text-emerald-300 hover:underline" onClick={() => goHistory(r.customer_id)}>
+                    <button className="text-amber-600 hover:underline" onClick={() => goHistory(r.customer_id)}>
                       {r.customer_name || r.customers?.name || '-'}
                     </button>
                   </td>
@@ -4818,7 +4818,7 @@ function RomaneiosPage({ setPageFromRomaneio }: { setPageFromRomaneio?: (p: Page
                   </td>
                 </tr>
               ))}
-              {!filtered.length && <tr><td colSpan={7} className="text-slate-500">Nenhum romaneio criado.</td></tr>}
+              {!filtered.length && <tr><td colSpan={7} className="text-gray-400">Nenhum romaneio criado.</td></tr>}
             </tbody>
           </table>
         </div>
@@ -4929,8 +4929,8 @@ function FiscalPage() {
         <Card title="XMLs armazenados" value={String(comXml)} icon={Save} />
       </div>
 
-      <div className="panel border-emerald-500/30 text-sm text-slate-400">
-        <b className="text-slate-200">Sobre a emissão automática:</b> este módulo registra e armazena seus documentos
+      <div className="panel border-yellow-500/30 text-sm text-gray-500">
+        <b className="text-gray-700">Sobre a emissão automática:</b> este módulo registra e armazena seus documentos
         fiscais e XMLs. A emissão automática (assinar e transmitir à SEFAZ) exige integração com um emissor autorizado
         (ex.: Bling, Tiny, Conta Azul ou software fiscal com certificado A1). Quando quiser, podemos plugar a API do
         seu provedor aqui — o registro e o armazenamento de XML já funcionam.
@@ -5007,7 +5007,7 @@ function FiscalPage() {
               {docs.map(d => (
                 <tr key={d.id}>
                   <td>{d.doc_type}</td>
-                  <td>{d.doc_number || '-'}{d.series ? <span className="text-xs text-slate-500"> · série {d.series}</span> : null}</td>
+                  <td>{d.doc_number || '-'}{d.series ? <span className="text-xs text-gray-400"> · série {d.series}</span> : null}</td>
                   <td className="max-w-40 truncate">{d.recipient || '-'}</td>
                   <td>{money(d.amount)}</td>
                   <td>{d.issued_at ? brDate(d.issued_at) : '-'}</td>
@@ -5016,7 +5016,7 @@ function FiscalPage() {
                     {d.status === 'pendente' && <span className="tag-yellow">Pendente</span>}
                     {d.status === 'cancelada' && <span className="tag-red">Cancelada</span>}
                   </td>
-                  <td>{d.xml_content ? <span className="tag-green">Anexado</span> : <span className="text-xs text-slate-500">—</span>}</td>
+                  <td>{d.xml_content ? <span className="tag-green">Anexado</span> : <span className="text-xs text-gray-400">—</span>}</td>
                   <td className="space-x-2 whitespace-nowrap">
                     <label className="btn2 inline-flex cursor-pointer">
                       {loadingXml === d.id ? 'Anexando…' : 'Anexar XML'}
@@ -5028,7 +5028,7 @@ function FiscalPage() {
                   </td>
                 </tr>
               ))}
-              {!docs.length && <tr><td colSpan={8} className="text-slate-500">Nenhum documento fiscal registrado.</td></tr>}
+              {!docs.length && <tr><td colSpan={8} className="text-gray-400">Nenhum documento fiscal registrado.</td></tr>}
             </tbody>
           </table>
         </div>
@@ -5092,18 +5092,18 @@ function SecurityPage() {
     <div className="space-y-4">
       <div className="panel">
         <h3>Perfis de acesso</h3>
-        <p className="text-sm text-slate-400 mb-4">
-          Controle quem vê o quê. <b className="text-slate-200">Administrador</b> e <b className="text-slate-200">Gerente</b>
-          acessam tudo; <b className="text-slate-200">Vendedor</b> não vê Financeiro/Relatórios/Configurações;
-          <b className="text-slate-200"> Estoquista</b> vê apenas Dashboard, Produtos, Ordens e Romaneios.
+        <p className="text-sm text-gray-500 mb-4">
+          Controle quem vê o quê. <b className="text-gray-700">Administrador</b> e <b className="text-gray-700">Gerente</b>
+          acessam tudo; <b className="text-gray-700">Vendedor</b> não vê Financeiro/Relatórios/Configurações;
+          <b className="text-gray-700"> Estoquista</b> vê apenas Dashboard, Produtos, Ordens e Romaneios.
           Um usuário sem perfil cadastrado é tratado como administrador. Cadastre o e-mail do funcionário <i>antes</i>
           dele entrar pela primeira vez.
         </p>
         <ul className="mb-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
           {(Object.keys(ROLE_LABEL) as UserRole[]).map(r => (
             <li key={r} className="mini">
-              <b className="text-emerald-300">{ROLE_LABEL[r]}</b>
-              <p className="text-xs text-slate-500 mt-1">
+              <b className="text-amber-600">{ROLE_LABEL[r]}</b>
+              <p className="text-xs text-gray-400 mt-1">
                 {r === 'admin' && 'Acesso total, inclui segurança e fiscal'}
                 {r === 'gerente' && 'Acesso total às operações'}
                 {r === 'vendedor' && 'PDV, clientes, produtos, ordens'}
@@ -5152,7 +5152,7 @@ function SecurityPage() {
                   <td>{r.display_name || '-'}</td>
                   <td>
                     {r.email === meuEmail
-                      ? <b className="text-emerald-300">{ROLE_LABEL[(r.role || 'admin') as UserRole] || r.role}</b>
+                      ? <b className="text-amber-600">{ROLE_LABEL[(r.role || 'admin') as UserRole] || r.role}</b>
                       : (
                         <select className="input min-h-0 py-1 text-xs" value={r.role} onChange={e => mudarPapel(r, e.target.value)}>
                           <option value="admin">Administrador</option>
@@ -5169,7 +5169,7 @@ function SecurityPage() {
                   </td>
                 </tr>
               ))}
-              {!roles.length && <tr><td colSpan={4} className="text-slate-500">Nenhum perfil extra cadastrado — todos os usuários são administradores.</td></tr>}
+              {!roles.length && <tr><td colSpan={4} className="text-gray-400">Nenhum perfil extra cadastrado — todos os usuários são administradores.</td></tr>}
             </tbody>
           </table>
         </div>
@@ -5177,7 +5177,7 @@ function SecurityPage() {
 
       <section className="panel">
         <h3>Proteção de dados</h3>
-        <ul className="space-y-2 text-sm text-slate-400">
+        <ul className="space-y-2 text-sm text-gray-500">
           <li>• Dados isolados por usuário (RLS no Supabase) — cada conta só vê as próprias tabelas.</li>
           <li>• Perfis de acesso com princípio do menor privilégio: cada função enxerga só o necessário.</li>
           <li>• Alterações de papel entram em vigor no próximo carregamento da página do funcionário.</li>
@@ -5239,7 +5239,7 @@ function App() {
     }
   }, [session])
 
-  if (loading) return <main className="min-h-screen bg-slate-950 text-white flex items-center justify-center">Carregando...</main>
+  if (loading) return <main className="min-h-screen bg-gray-100 text-gray-900 flex items-center justify-center">Carregando...</main>
   if (!session) return <Login />
 
   const titles: Record<Page, string> = {
@@ -5264,7 +5264,7 @@ function App() {
   const pageEfetiva: Page = paginasPermitidas && !paginasPermitidas.includes(page) ? 'dashboard' : page
 
   return (
-    <div className="flex min-h-screen w-full overflow-x-hidden bg-slate-950 text-slate-100">
+    <div className="flex min-h-screen w-full overflow-x-hidden bg-gray-100 text-gray-900">
       <Sidebar
         page={pageEfetiva}
         setPage={setPage}
