@@ -4,13 +4,15 @@ import jsPDF from 'jspdf'
 import * as XLSX from 'xlsx'
 import {
   Banknote, BarChart3, CalendarCheck, Download, Home, LogOut, Menu, Package, PenLine,
-  Receipt, FileText, Save, Search, Settings, ShoppingCart, Trash2, Upload, UserRound, Wrench, ClipboardList, X
+  Receipt, FileText, Save, Search, Settings, ShoppingCart, Trash2, Upload, UserRound, Wrench, ClipboardList, X,
+  TrendingUp, Wallet, ShieldCheck, AlertTriangle, Percent
 } from 'lucide-react'
 import { supabase } from './lib/supabase'
 import { montarCsvProdutos, lerLinhasPlanilha, mapearColunas, parseNumeroPlanilha, parseAtivoPlanilha } from './lib/planilha'
+import { LineChart, BarChart, DonutChart, HBarChart, KpiCard, Legenda } from './lib/charts'
 import './styles.css'
 
-type Page = 'dashboard' | 'caixa' | 'pdv' | 'ordens' | 'financeiro' | 'relatorios' | 'produtos' | 'clientes' | 'romaneios' | 'ordens_servico' | 'historico_cliente' | 'configuracoes'
+type Page = 'dashboard' | 'caixa' | 'pdv' | 'ordens' | 'financeiro' | 'relatorios' | 'produtos' | 'clientes' | 'romaneios' | 'ordens_servico' | 'historico_cliente' | 'configuracoes' | 'fiscal' | 'seguranca'
 
 type Product = {
   id?: string
@@ -24,6 +26,8 @@ type Product = {
   stock: number
   min_stock: number
   is_active?: boolean
+  validade?: string | null
+  ncm?: string | null
 }
 
 type Customer = {
@@ -52,7 +56,84 @@ const emptyProduct: Product = {
   sale_price: 0,
   stock: 0,
   min_stock: 0,
-  is_active: true
+  is_active: true,
+  validade: '',
+  ncm: ''
+}
+
+// Categorias de lançamento financeiro (DRE simplificado)
+const CATEGORIAS_FINANCEIRO = [
+  'Receita de vendas',
+  'Receita de serviços',
+  'A receber (fiado)',
+  'A pagar',
+  'Custo de mercadoria',
+  'Aluguel',
+  'Energia',
+  'Água',
+  'Internet/Telefone',
+  'Folha de pagamento',
+  'Impostos',
+  'Manutenção',
+  'Marketing',
+  'Transporte/Frete',
+  'Embalagens',
+  'Movimentação de caixa',
+  'Diversos'
+]
+
+type UserRole = 'admin' | 'gerente' | 'vendedor' | 'estoquista'
+
+const ROLE_LABEL: Record<UserRole, string> = {
+  admin: 'Administrador',
+  gerente: 'Gerente',
+  vendedor: 'Vendedor',
+  estoquista: 'Estoquista'
+}
+
+// Páginas permitidas por papel (admin e gerente veem tudo)
+const ROLE_PAGES: Record<UserRole, Page[] | null> = {
+  admin: null,
+  gerente: null,
+  vendedor: ['dashboard', 'pdv', 'ordens', 'ordens_servico', 'clientes', 'historico_cliente', 'produtos', 'romaneios'],
+  estoquista: ['dashboard', 'produtos', 'ordens', 'ordens_servico', 'romaneios']
+}
+
+async function getMyRole(): Promise<UserRole> {
+  try {
+    const email = String(await getUserEmail() || '').toLowerCase()
+    if (!email) return 'admin'
+    const { data } = await supabase.from('user_roles').select('role').eq('email', email).maybeSingle()
+    const r = String(data?.role || 'admin')
+    return (r === 'admin' || r === 'gerente' || r === 'vendedor' || r === 'estoquista') ? r as UserRole : 'admin'
+  } catch {
+    return 'admin'
+  }
+}
+
+// Exporta lançamentos financeiros em CSV contábil (pt-BR, ;-separado, decimal vírgula)
+function exportCsvFinanceiro(entries: any[]) {
+  const cols = ['Data', 'Descrição', 'Tipo', 'Categoria', 'Forma', 'Cliente/Fornecedor', 'Valor', 'Taxa', 'Status', 'Observações']
+  const num = (v: any) => Number(v || 0).toFixed(2).replace('.', ',')
+  const linhas = entries.map(e => [
+    String(e.paid_at || e.created_at).slice(0, 10).split('-').reverse().join('/'),
+    e.description || '',
+    e.type || '',
+    e.category || 'Diversos',
+    e.payment_method || '',
+    e.customers?.name || e.suppliers?.name || '',
+    num(e.amount),
+    num(e.fee),
+    e.paid_at ? 'Pago' : 'Aberto',
+    e.notes || ''
+  ].map(v => `"${String(v).replace(/"/g, '""')}"`).join(';'))
+  const csv = '\uFEFF' + [cols.join(';'), ...linhas].join('\r\n')
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(blob)
+  a.download = `lancamentos-financeiros-${today()}.csv`
+  a.click()
+  URL.revokeObjectURL(a.href)
 }
 
 const emptyCustomer: Customer = {
@@ -166,6 +247,7 @@ async function getOpenCashSession(user_id: string) {
     user_id,
     description: 'Abertura automática de caixa HOMEshop',
     type: 'abertura',
+    category: 'Movimentação de caixa',
     payment_method: 'Dinheiro',
     amount: 0,
     paid_at: new Date().toISOString(),
@@ -542,7 +624,8 @@ function Sidebar({
   setCollapsed,
   mobileOpen,
   setMobileOpen,
-  storeName
+  storeName,
+  role
 }: {
   page: Page
   setPage: (p: Page) => void
@@ -551,8 +634,9 @@ function Sidebar({
   mobileOpen: boolean
   setMobileOpen: (v: boolean) => void
   storeName: string
+  role: UserRole
 }) {
-  const items = [
+  const todosItems = [
     { id: 'dashboard', label: 'Dashboard', icon: Home },
     { id: 'caixa', label: 'Caixa', icon: Banknote },
     { id: 'pdv', label: 'PDV', icon: ShoppingCart },
@@ -563,8 +647,13 @@ function Sidebar({
     { id: 'clientes', label: 'Clientes', icon: UserRound },
     { id: 'historico_cliente', label: 'Histórico Cliente', icon: UserRound },
     { id: 'romaneios', label: 'Romaneios', icon: FileText },
+    { id: 'fiscal', label: 'Documentos Fiscais', icon: FileText },
+    { id: 'seguranca', label: 'Segurança e Perfis', icon: ShieldCheck },
     { id: 'configuracoes', label: 'Configurações', icon: Settings }
   ] as const
+
+  const permitidas = ROLE_PAGES[role]
+  const items = (permitidas ? todosItems.filter(i => permitidas.includes(i.id as Page)) : todosItems)
 
   async function logout() {
     setMobileOpen(false)
@@ -708,160 +797,272 @@ function aggregateProductsSold(saleItems: any[]) {
 }
 
 function Dashboard() {
-  const [data, setData] = useState<any>({
-    todayRevenue: 0,
-    weekRevenue: 0,
-    monthRevenue: 0,
-    ticket: 0,
-    top: [],
-    bottom: [],
-    serviceOrders: 0,
-    serviceOrdersPending: 0,
-    stockUnits: 0,
-    stockProductCount: 0,
-    stockCostValue: 0,
-    stockSaleValue: 0
-  })
+  const [periodo, setPeriodo] = useState<'7' | '30' | '90'>('30')
+  const [loading, setLoading] = useState(true)
+  const [vendas, setVendas] = useState<any[]>([])
+  const [itens, setItens] = useState<any[]>([])
+  const [financeiro, setFinanceiro] = useState<any[]>([])
+  const [produtos, setProdutos] = useState<any[]>([])
+  const [ordens, setOrdens] = useState<any[]>([])
 
   async function load() {
+    setLoading(true)
     const user_id = await getUserId()
-    const monthStart = firstDayOfMonth()
-    const monthEnd = `${lastDayOfMonth()}T23:59:59`
-    const { data: sales } = await supabase
-      .from('sales')
-      .select('*')
-      .eq('user_id', user_id)
-      .gte('created_at', `${monthStart}T00:00:00`)
-      .lte('created_at', monthEnd)
+    const inicio = dateDaysAgo(Number(periodo) - 1)
+    const inicioIso = `${inicio}T00:00:00`
+    const fimIso = `${today()}T23:59:59`
 
-    const validSales = (sales || []).filter(s => s.status !== 'cancelada')
-    const saleIds = validSales.map(s => s.id)
+    const [salesRes, finRes, prodRes, ordRes] = await Promise.all([
+      supabase.from('sales').select('*').eq('user_id', user_id)
+        .gte('created_at', inicioIso).lte('created_at', fimIso)
+        .order('created_at'),
+      supabase.from('financial_entries').select('*').eq('user_id', user_id)
+        .gte('created_at', inicioIso).lte('created_at', fimIso),
+      supabase.from('products').select('*').eq('user_id', user_id).eq('is_active', true),
+      supabase.from('service_orders').select('*').eq('user_id', user_id)
+        .gte('order_date', inicio).lte('order_date', today())
+    ])
 
-    let items: any[] = []
-    if (saleIds.length) {
-      const { data: saleItems } = await supabase
-        .from('sale_items')
+    const sales = (salesRes.data || []).filter((s: any) => s.status !== 'cancelada')
+    const ids = sales.map(s => s.id)
+    let saleItems: any[] = []
+    if (ids.length) {
+      const { data } = await supabase.from('sale_items')
         .select('*, products(name, product_code)')
-        .eq('user_id', user_id)
-        .in('sale_id', saleIds)
-      items = saleItems || []
+        .eq('user_id', user_id).in('sale_id', ids)
+      saleItems = data || []
     }
 
-    const { data: inventoryProducts } = await supabase
-      .from('products')
-      .select('stock, cost_price, sale_price')
-      .eq('user_id', user_id)
-      .eq('is_active', true)
-
-    const inventory = inventoryProducts || []
-    const stockUnits = inventory.reduce((sum, product) => sum + Number(product.stock || 0), 0)
-    const stockProductCount = inventory.filter(product => Number(product.stock || 0) > 0).length
-    const stockCostValue = inventory.reduce((sum, product) => sum + Number(product.stock || 0) * Number(product.cost_price || 0), 0)
-    const stockSaleValue = inventory.reduce((sum, product) => sum + Number(product.stock || 0) * Number(product.sale_price || 0), 0)
-
-    const { data: financeEntries } = await supabase
-      .from('financial_entries')
-      .select('amount, type, paid_at')
-      .eq('user_id', user_id)
-      .eq('type', 'entrada')
-      .not('paid_at', 'is', null)
-
-    const paidEntries = financeEntries || []
-    const todayRevenue = paidEntries
-      .filter(entry => String(entry.paid_at).slice(0, 10) === today())
-      .reduce((sum, entry) => sum + Number(entry.amount || 0), 0)
-
-    const weekRevenue = paidEntries
-      .filter(entry => String(entry.paid_at).slice(0, 10) >= dateDaysAgo(6))
-      .reduce((sum, entry) => sum + Number(entry.amount || 0), 0)
-
-    const monthRevenue = paidEntries
-      .filter(entry => String(entry.paid_at).slice(0, 7) === currentMonth())
-      .reduce((sum, entry) => sum + Number(entry.amount || 0), 0)
-
-    const { data: serviceOrdersData } = await supabase
-      .from('service_orders')
-      .select('id, total, payment_status, paid_at, order_date')
-      .eq('user_id', user_id)
-      .gte('order_date', monthStart)
-      .lte('order_date', lastDayOfMonth())
-
-    const paidServiceOrders = (serviceOrdersData || []).filter(order => order.payment_status === 'pago')
-    const serviceOrdersPending = (serviceOrdersData || [])
-      .filter(order => order.payment_status !== 'pago')
-      .reduce((sum, order) => sum + Number(order.total || 0), 0)
-
-    let orderItems: any[] = []
-    if (paidServiceOrders.length) {
-      const { data: orderItemsData } = await supabase
-        .from('service_order_items')
-        .select('product_id, quantity, total, products(name, product_code)')
-        .eq('user_id', user_id)
-        .in('service_order_id', paidServiceOrders.map(order => order.id))
-      orderItems = (orderItemsData || []).map(item => ({ ...item, profit: 0 }))
-    }
-
-    const ticketCount = validSales.length + paidServiceOrders.length
-    const ticket = ticketCount ? monthRevenue / ticketCount : 0
-
-    const sold = aggregateProductsSold([...items, ...orderItems])
-    const top = [...sold].sort((a, b) => b.quantity - a.quantity).slice(0, 3)
-    const bottom = [...sold].sort((a, b) => a.quantity - b.quantity).slice(0, 3)
-
-    setData({
-      todayRevenue,
-      weekRevenue,
-      monthRevenue,
-      ticket,
-      top,
-      bottom,
-      serviceOrders: (serviceOrdersData || []).length,
-      serviceOrdersPending,
-      stockUnits,
-      stockProductCount,
-      stockCostValue,
-      stockSaleValue
-    })
+    setVendas(sales)
+    setItens(saleItems)
+    setFinanceiro(finRes.data || [])
+    setProdutos(prodRes.data || [])
+    setOrdens(ordRes.data || [])
+    setLoading(false)
   }
 
-  useEffect(() => { load() }, [])
+  useEffect(() => { load() }, [periodo])
+
+  // ── Séries diárias ───────────────────────────────────────────────────────
+  const dias = Number(periodo)
+  const rotulosDia: string[] = []
+  for (let i = dias - 1; i >= 0; i--) rotulosDia.push(dateDaysAgo(i).slice(8, 10) + '/' + dateDaysAgo(i).slice(5, 7))
+
+  const somaPorDia = (lista: any[], campoData: string, filtro?: (x: any) => boolean) =>
+    rotulosDia.map((_, idx) => {
+      const dataStr = dateDaysAgo(dias - 1 - idx)
+      return lista
+        .filter(x => String(x[campoData] || '').slice(0, 10) === dataStr && (!filtro || filtro(x)))
+        .reduce((a, x) => a + Number(x.amount ?? x.total ?? 0), 0)
+    })
+
+  const serieFaturamento = somaPorDia(vendas, 'created_at')
+  const serieEntradas = somaPorDia(financeiro, 'created_at', e => ['entrada', 'suprimento', 'abertura'].includes(e.type))
+  const serieSaidas = somaPorDia(financeiro, 'created_at', e => ['saida', 'sangria', 'pagar', 'cancelada'].includes(e.type))
+
+  // ── KPIs ──────────────────────────────────────────────────────────────────
+  const faturamento = vendas.reduce((a, v) => a + Number(v.total || 0), 0)
+  const lucroVendas = vendas.reduce((a, v) => a + Number(v.profit || 0), 0)
+  const ticket = vendas.length ? faturamento / vendas.length : 0
+  const margem = faturamento > 0 ? (lucroVendas / faturamento) * 100 : 0
+
+  const metade = Math.floor(dias / 2)
+  const somaPeriodo = (lista: any[], campo: string) => lista.reduce((a, x) => a + Number(x[campo] || 0), 0)
+  const fatRecente = vendas.filter(v => String(v.created_at).slice(0, 10) >= dateDaysAgo(metade - 1)).reduce((a, v) => a + Number(v.total || 0), 0)
+  const fatAnterior = vendas.filter(v => {
+    const d = String(v.created_at).slice(0, 10)
+    return d < dateDaysAgo(metade - 1) && d >= dateDaysAgo(dias - 1)
+  }).reduce((a, v) => a + Number(v.total || 0), 0)
+  const deltaFat = fatAnterior > 0 ? ((fatRecente - fatAnterior) / fatAnterior) * 100 : null
+
+  const saldoCaixa = financeiro
+    .filter(e => e.paid_at && ['entrada', 'suprimento', 'abertura'].includes(e.type))
+    .reduce((a, e) => a + Number(e.amount || 0), 0)
+    - financeiro.filter(e => e.paid_at && ['saida', 'sangria', 'pagar', 'cancelada'].includes(e.type))
+      .reduce((a, e) => a + Number(e.amount || 0), 0)
+
+  const aReceber = financeiro.filter(e => e.type === 'receber' && !e.paid_at).reduce((a, e) => a + Number(e.amount || 0), 0)
+  const aPagar = financeiro.filter(e => e.type === 'pagar' && !e.paid_at).reduce((a, e) => a + Number(e.amount || 0), 0)
+
+  const ordensPendentes = ordens.filter(o => o.payment_status !== 'pago').reduce((a, o) => a + Number(o.total || 0), 0)
+
+  // ── Estoque ───────────────────────────────────────────────────────────────
+  const valorCusto = produtos.reduce((a, p) => a + Number(p.stock || 0) * Number(p.cost_price || 0), 0)
+  const valorVenda = produtos.reduce((a, p) => a + Number(p.stock || 0) * Number(p.sale_price || 0), 0)
+  const estoqueBaixo = produtos.filter(p => Number(p.stock || 0) <= Number(p.min_stock || 0))
+  const hojeStr = today()
+  const em30 = dateDaysAgo(-30)
+  const vencendo = produtos.filter(p => p.validade && p.validade <= em30 && p.validade >= hojeStr)
+  const vencidos = produtos.filter(p => p.validade && p.validade < hojeStr && Number(p.stock || 0) > 0)
+
+  // ── Composições ───────────────────────────────────────────────────────────
+  const porForma = (Object.values(vendas.reduce((acc: any, v) => {
+    const k = v.payment_method || 'Não informado'
+    acc[k] = acc[k] || { label: k, valor: 0 }
+    acc[k].valor += Number(v.total || 0)
+    return acc
+  }, {})) as { label: string; valor: number }[]).sort((a, b) => b.valor - a.valor)
+
+  const topProdutos = aggregateProductsSold(itens)
+    .sort((a, b) => b.total - a.total).slice(0, 6)
+    .map(p => ({ label: p.product, valor: p.total }))
+
+  const vendedores = (Object.values(vendas.reduce((acc: any, v) => {
+    const k = v.seller_name || v.employee_name || 'Sem vendedor'
+    acc[k] = acc[k] || { label: k, valor: 0, lucro: 0, qtd: 0 }
+    acc[k].valor += Number(v.total || 0)
+    acc[k].lucro += Number(v.profit || 0)
+    acc[k].qtd += 1
+    return acc
+  }, {})) as { label: string; valor: number }[]).sort((a, b) => b.valor - a.valor).slice(0, 6)
+
+  const porCategoria = (Object.values(financeiro
+    .filter(e => ['saida', 'pagar'].includes(e.type))
+    .reduce((acc: any, e) => {
+      const k = e.category || 'Diversos'
+      acc[k] = acc[k] || { label: k, valor: 0 }
+      acc[k].valor += Number(e.amount || 0)
+      return acc
+    }, {})) as { label: string; valor: number }[]).sort((a, b) => b.valor - a.valor)
+
+  const clientesTop = (Object.values(vendas.reduce((acc: any, v) => {
+    const k = v.customers?.name || 'Não informado'
+    acc[k] = acc[k] || { label: k, valor: 0, qtd: 0 }
+    acc[k].valor += Number(v.total || 0)
+    acc[k].qtd += 1
+    return acc
+  }, {})) as { label: string; valor: number }[]).sort((a, b) => b.valor - a.valor).slice(0, 5)
+
+  const periodoLabel = `Últimos ${periodo} dias`
+
+  if (loading) {
+    return <div className="panel text-slate-400">Carregando indicadores…</div>
+  }
 
   return (
     <div className="space-y-4">
-      <div className="grid md:grid-cols-3 xl:grid-cols-3 gap-4">
-        <Card title="Faturamento do dia" value={money(data.todayRevenue)} icon={Receipt} />
-        <Card title="Últimos 7 dias" value={money(data.weekRevenue)} icon={BarChart3} />
-        <Card title="Faturamento do mês" value={money(data.monthRevenue)} icon={Banknote} />
-        <Card title="Ticket médio" value={money(data.ticket)} icon={ShoppingCart} />
-        <Card title="Ordens no mês" value={String(data.serviceOrders)} icon={ClipboardList} />
-        <Card title="Ordens a receber" value={money(data.serviceOrdersPending)} icon={CalendarCheck} />
-        <Card title="Unidades em estoque" value={String(data.stockUnits)} icon={Package} />
-        <Card title="Produtos com estoque" value={String(data.stockProductCount)} icon={Package} />
-        <Card title="Valor da mercadoria (custo)" value={money(data.stockCostValue)} icon={Banknote} />
-        <Card title="Venda potencial total" value={money(data.stockSaleValue)} icon={ShoppingCart} />
+      {/* ── Seletor de período ── */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 className="text-lg font-bold">Visão geral · {periodoLabel}</h3>
+          <p className="text-xs text-slate-500">Atualizado em {new Date().toLocaleString('pt-BR')}</p>
+        </div>
+        <div className="flex gap-2">
+          {(['7', '30', '90'] as const).map(p => (
+            <button
+              key={p}
+              className={`btn2 min-h-0 px-3 py-1.5 text-xs ${periodo === p ? 'border-emerald-500 text-emerald-300' : ''}`}
+              onClick={() => setPeriodo(p)}
+            >
+              {p} dias
+            </button>
+          ))}
+        </div>
       </div>
 
-      <div className="grid xl:grid-cols-2 gap-4">
+      {/* ── KPIs principais ── */}
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <KpiCard titulo="Faturamento" valor={money(faturamento)} delta={deltaFat} serie={serieFaturamento} cor="#34d399" icone={Banknote} detalhe={`${vendas.length} venda(s)`} />
+        <KpiCard titulo="Lucro bruto" valor={money(lucroVendas)} delta={faturamento > 0 ? margem : null} serie={serieFaturamento.map((f, i) => f * (margem / 100))} cor="#38bdf8" icone={TrendingUp} detalhe={`Margem ${margem.toFixed(1).replace('.', ',')}%`} />
+        <KpiCard titulo="Ticket médio" valor={money(ticket)} cor="#fbbf24" icone={ShoppingCart} detalhe={`${vendas.length} vendas no período`} serie={serieFaturamento} />
+        <KpiCard titulo="Saldo de caixa" valor={money(saldoCaixa)} cor="#a78bfa" icone={Wallet} detalhe="Lançamentos pagos no período" serie={serieEntradas.map((e, i) => e - serieSaidas[i])} />
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <KpiCard titulo="A receber" valor={money(aReceber)} cor="#f472b6" icone={Receipt} detalhe="Fiados em aberto" />
+        <KpiCard titulo="A pagar" valor={money(aPagar)} cor="#fb7185" icone={CalendarCheck} detalhe="Contas em aberto" />
+        <KpiCard titulo="Ordens de serviço" valor={money(ordensPendentes)} cor="#2dd4bf" icone={ClipboardList} detalhe={`${ordens.length} ordens no período`} />
+        <KpiCard titulo="Valor em estoque" valor={money(valorVenda)} cor="#facc15" icone={Package} detalhe={`Custo: ${money(valorCusto)} · ${produtos.length} itens`} />
+      </div>
+
+      {/* ── Gráfico principal: faturamento ── */}
+      <section className="panel">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h3>Faturamento diário</h3>
+          <Legenda series={[{ nome: 'Faturamento', cor: '#34d399' }]} />
+        </div>
+        <LineChart labels={rotulosDia} series={[{ nome: 'Faturamento', valores: serieFaturamento, cor: '#34d399' }]} />
+      </section>
+
+      {/* ── Fluxo de caixa ── */}
+      <section className="panel">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h3>Fluxo de caixa (entradas × saídas)</h3>
+          <Legenda series={[{ nome: 'Entradas', cor: '#34d399' }, { nome: 'Saídas', cor: '#f43f5e' }]} />
+        </div>
+        <BarChart labels={rotulosDia} entradas={serieEntradas} saidas={serieSaidas} />
+      </section>
+
+      {/* ── Composição ── */}
+      <div className="grid gap-4 xl:grid-cols-2">
         <section className="panel">
-          <h3>Top 3 produtos mais vendidos</h3>
-          <table className="w-full text-sm">
-            <thead><tr><th>Produto</th><th>Quantidade</th><th>Total</th></tr></thead>
-            <tbody>
-              {data.top.map((p: any) => <tr key={p.product}><td>{p.product}</td><td>{p.quantity}</td><td>{money(p.total)}</td></tr>)}
-              {!data.top.length && <tr><td colSpan={3} className="text-slate-500">Sem vendas no mês.</td></tr>}
-            </tbody>
-          </table>
+          <h3>Vendas por forma de pagamento</h3>
+          <DonutChart dados={porForma} />
+        </section>
+        <section className="panel">
+          <h3>Despesas por categoria</h3>
+          <DonutChart dados={porCategoria} />
+        </section>
+      </div>
+
+      {/* ── Rankings ── */}
+      <div className="grid gap-4 xl:grid-cols-3">
+        <section className="panel">
+          <h3>Top produtos (faturamento)</h3>
+          <HBarChart dados={topProdutos} />
+        </section>
+        <section className="panel">
+          <h3>Vendedores</h3>
+          <HBarChart dados={vendedores} />
+        </section>
+        <section className="panel">
+          <h3>Top clientes</h3>
+          <HBarChart dados={clientesTop} />
+        </section>
+      </div>
+
+      {/* ── Alertas de operação ── */}
+      <div className="grid gap-4 xl:grid-cols-3">
+        <section className={`panel ${estoqueBaixo.length ? 'border-yellow-500/40' : ''}`}>
+          <h3>Estoque baixo ({estoqueBaixo.length})</h3>
+          {estoqueBaixo.length ? (
+            <ul className="space-y-2 text-sm">
+              {estoqueBaixo.slice(0, 6).map(p => (
+                <li key={p.id} className="flex justify-between gap-2">
+                  <span className="truncate">{p.name}</span>
+                  <b className={Number(p.stock || 0) === 0 ? 'text-red-400' : 'text-yellow-300'}>{p.stock} un</b>
+                </li>
+              ))}
+            </ul>
+          ) : <p className="text-sm text-slate-500">Nenhum item abaixo do mínimo. ✅</p>}
         </section>
 
-        <section className="panel">
-          <h3>Top 3 produtos menos vendidos</h3>
-          <table className="w-full text-sm">
-            <thead><tr><th>Produto</th><th>Quantidade</th><th>Total</th></tr></thead>
-            <tbody>
-              {data.bottom.map((p: any) => <tr key={p.product}><td>{p.product}</td><td>{p.quantity}</td><td>{money(p.total)}</td></tr>)}
-              {!data.bottom.length && <tr><td colSpan={3} className="text-slate-500">Sem vendas no mês.</td></tr>}
-            </tbody>
-          </table>
+        <section className={`panel ${vencidos.length ? 'border-red-500/40' : ''}`}>
+          <h3>Produtos vencidos ({vencidos.length})</h3>
+          {vencidos.length ? (
+            <ul className="space-y-2 text-sm">
+              {vencidos.slice(0, 6).map(p => (
+                <li key={p.id} className="flex justify-between gap-2">
+                  <span className="truncate">{p.name}</span>
+                  <b className="text-red-400">{brDate(p.validade)}</b>
+                </li>
+              ))}
+            </ul>
+          ) : <p className="text-sm text-slate-500">Nenhum produto vencido. ✅</p>}
+        </section>
+
+        <section className={`panel ${vencendo.length ? 'border-yellow-500/40' : ''}`}>
+          <h3>Vencem em 30 dias ({vencendo.length})</h3>
+          {vencendo.length ? (
+            <ul className="space-y-2 text-sm">
+              {vencendo.slice(0, 6).map(p => (
+                <li key={p.id} className="flex justify-between gap-2">
+                  <span className="truncate">{p.name}</span>
+                  <b className="text-yellow-300">{brDate(p.validade)}</b>
+                </li>
+              ))}
+            </ul>
+          ) : <p className="text-sm text-slate-500">Nada vencendo nos próximos 30 dias. ✅</p>}
         </section>
       </div>
     </div>
@@ -947,6 +1148,7 @@ function CashPage() {
       user_id,
       description: 'Abertura de caixa',
       type: 'abertura',
+      category: 'Movimentação de caixa',
       payment_method: 'Dinheiro',
       amount: value,
       paid_at: new Date().toISOString(),
@@ -985,6 +1187,7 @@ function CashPage() {
       user_id,
       description: 'Fechamento de caixa',
       type: 'fechamento',
+      category: 'Movimentação de caixa',
       payment_method: 'Dinheiro',
       amount: value,
       paid_at: new Date().toISOString(),
@@ -1011,6 +1214,7 @@ function CashPage() {
       user_id,
       description: type === 'sangria' ? 'Sangria de caixa' : 'Suprimento de caixa',
       type,
+      category: 'Movimentação de caixa',
       payment_method: 'Dinheiro',
       amount: value,
       paid_at: new Date().toISOString(),
@@ -1142,13 +1346,18 @@ function FinancePage() {
   const [entries, setEntries] = useState<any[]>([])
   const [editingId, setEditingId] = useState<string | null>(null)
   const [message, setMessage] = useState('')
+  const [filtroCategoria, setFiltroCategoria] = useState('')
+  const [filtroTipo, setFiltroTipo] = useState('')
   const [form, setForm] = useState<any>({
     description: '',
     type: 'entrada',
     payment_method: 'Dinheiro',
     amount: '',
     due_date: '',
-    paid_at: ''
+    paid_at: '',
+    category: 'Receita de vendas',
+    fee: '',
+    notes: ''
   })
 
   async function load() {
@@ -1165,24 +1374,47 @@ function FinancePage() {
 
   useEffect(() => { load() }, [])
 
-  const monthEntries = entries.filter(e => String(e.created_at || '').slice(0, 7) === month)
+  const monthEntries = entries.filter(e => {
+    const dataRef = String(e.paid_at || e.created_at || '').slice(0, 7)
+    if (dataRef !== month) return false
+    if (filtroTipo && e.type !== filtroTipo) return false
+    if (filtroCategoria && (e.category || 'Diversos') !== filtroCategoria) return false
+    return true
+  })
 
   const entradaTypes = ['entrada', 'suprimento', 'abertura']
   const saidaTypes = ['saida', 'sangria', 'pagar', 'cancelada']
 
   const saldoAtual =
-    entries.filter(e => e.paid_at && entradaTypes.includes(e.type)).reduce((a, e) => a + Number(e.amount || 0), 0)
+    entries.filter(e => e.paid_at && entradaTypes.includes(e.type)).reduce((a, e) => a + Number(e.amount || 0) - Number(e.fee || 0), 0)
     - entries.filter(e => e.paid_at && saidaTypes.includes(e.type)).reduce((a, e) => a + Number(e.amount || 0), 0)
 
   const aReceber = entries.filter(e => e.type === 'receber' && !e.paid_at).reduce((a, e) => a + Number(e.amount || 0), 0)
   const aPagar = entries.filter(e => e.type === 'pagar' && !e.paid_at).reduce((a, e) => a + Number(e.amount || 0), 0)
   const saldoPrevisto = saldoAtual + aReceber - aPagar
 
+  // Aging: contas vencidas e a vencer nos próximos 7 dias
+  const hojeStr = today()
+  const vencidas = entries.filter(e => !e.paid_at && e.due_date && e.due_date < hojeStr && ['receber', 'pagar'].includes(e.type))
+    .sort((a, b) => String(a.due_date).localeCompare(String(b.due_date)))
+  const vencendo = entries.filter(e => !e.paid_at && e.due_date && e.due_date >= hojeStr && e.due_date <= dateDaysAgo(-7) && ['receber', 'pagar'].includes(e.type))
+
+  // DRE simplificado do mês (regime: pago no mês)
+  const entradasMes = entries.filter(e => e.paid_at && String(e.paid_at).slice(0, 7) === month && entradaTypes.includes(e.type))
+  const saidasMes = entries.filter(e => e.paid_at && String(e.paid_at).slice(0, 7) === month && saidaTypes.includes(e.type))
+  const receitaVendas = entradasMes.filter(e => e.category === 'Receita de vendas').reduce((a, e) => a + Number(e.amount || 0) - Number(e.fee || 0), 0)
+  const receitaServicos = entradasMes.filter(e => e.category === 'Receita de serviços').reduce((a, e) => a + Number(e.amount || 0) - Number(e.fee || 0), 0)
+  const receitaOutras = entradasMes.filter(e => !['Receita de vendas', 'Receita de serviços', 'Movimentação de caixa'].includes(e.category || '')).reduce((a, e) => a + Number(e.amount || 0), 0)
+  const despesasMes = saidasMes.filter(e => e.category !== 'Movimentação de caixa').reduce((a, e) => a + Number(e.amount || 0), 0)
+  const taxasCartao = entradasMes.reduce((a, e) => a + Number(e.fee || 0), 0)
+  const receitaTotal = receitaVendas + receitaServicos + receitaOutras
+  const resultadoMes = receitaTotal - despesasMes
+
   const days = Array.from({ length: new Date(Number(month.slice(0,4)), Number(month.slice(5,7)), 0).getDate() }, (_, i) => {
     const day = String(i + 1).padStart(2, '0')
     const date = `${month}-${day}`
-    const entradas = monthEntries.filter(e => String(e.created_at).slice(0, 10) === date && entradaTypes.includes(e.type)).reduce((a, e) => a + Number(e.amount || 0), 0)
-    const saidas = monthEntries.filter(e => String(e.created_at).slice(0, 10) === date && saidaTypes.includes(e.type)).reduce((a, e) => a + Number(e.amount || 0), 0)
+    const entradas = entries.filter(e => String(e.paid_at || e.created_at).slice(0, 10) === date && entradaTypes.includes(e.type)).reduce((a, e) => a + Number(e.amount || 0), 0)
+    const saidas = entries.filter(e => String(e.paid_at || e.created_at).slice(0, 10) === date && saidaTypes.includes(e.type)).reduce((a, e) => a + Number(e.amount || 0), 0)
     return { date, day, entradas, saidas }
   })
 
@@ -1199,7 +1431,10 @@ function FinancePage() {
       payment_method: form.payment_method,
       amount: Number(form.amount || 0),
       due_date: form.due_date || null,
-      paid_at: form.paid_at ? new Date(form.paid_at).toISOString() : null
+      paid_at: form.paid_at ? new Date(form.paid_at).toISOString() : null,
+      category: form.category || 'Diversos',
+      fee: Number(form.fee || 0),
+      notes: form.notes || ''
     }
 
     if (editingId) {
@@ -1221,7 +1456,7 @@ function FinancePage() {
     }
 
     setEditingId(null)
-    setForm({ description: '', type: 'entrada', payment_method: 'Dinheiro', amount: '', due_date: '', paid_at: '' })
+    setForm({ description: '', type: 'entrada', payment_method: 'Dinheiro', amount: '', due_date: '', paid_at: '', category: 'Receita de vendas', fee: '', notes: '' })
     await load()
   }
 
@@ -1233,7 +1468,10 @@ function FinancePage() {
       payment_method: entry.payment_method || 'Dinheiro',
       amount: String(entry.amount || ''),
       due_date: entry.due_date || '',
-      paid_at: entry.paid_at ? String(entry.paid_at).slice(0, 10) : ''
+      paid_at: entry.paid_at ? String(entry.paid_at).slice(0, 10) : '',
+      category: entry.category || 'Diversos',
+      fee: String(entry.fee || ''),
+      notes: entry.notes || ''
     })
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
@@ -1266,7 +1504,7 @@ function FinancePage() {
 
   function cancelEdit() {
     setEditingId(null)
-    setForm({ description: '', type: 'entrada', payment_method: 'Dinheiro', amount: '', due_date: '', paid_at: '' })
+    setForm({ description: '', type: 'entrada', payment_method: 'Dinheiro', amount: '', due_date: '', paid_at: '', category: 'Receita de vendas', fee: '', notes: '' })
     setMessage('')
   }
 
@@ -1278,6 +1516,56 @@ function FinancePage() {
         <Card title="A pagar" value={money(aPagar)} icon={CalendarCheck} />
         <Card title="Saldo previsto" value={money(saldoPrevisto)} icon={BarChart3} />
       </div>
+
+      {/* ── DRE simplificado do mês ── */}
+      <section className="panel">
+        <h3>Resultado do mês (DRE simplificado) · {month}</h3>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="mini"><p className="text-xs text-slate-400">Receita de vendas</p><b className="text-emerald-300">{money(receitaVendas)}</b></div>
+          <div className="mini"><p className="text-xs text-slate-400">Receita de serviços</p><b className="text-emerald-300">{money(receitaServicos)}</b></div>
+          <div className="mini"><p className="text-xs text-slate-400">Outras receitas</p><b className="text-emerald-300">{money(receitaOutras)}</b></div>
+          <div className="mini"><p className="text-xs text-slate-400">Taxas de cartão</p><b className="text-yellow-300">-{money(taxasCartao)}</b></div>
+          <div className="mini"><p className="text-xs text-slate-400">Despesas do mês</p><b className="text-red-300">{money(despesasMes)}</b></div>
+          <div className="mini"><p className="text-xs text-slate-400">Receita total</p><b>{money(receitaTotal)}</b></div>
+          <div className="mini col-span-full sm:col-span-2 xl:col-span-2 border-emerald-500/40">
+            <p className="text-xs text-slate-400">Resultado líquido</p>
+            <b className={`text-lg ${resultadoMes >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{money(resultadoMes)}</b>
+          </div>
+        </div>
+      </section>
+
+      {/* ── Aging de contas ── */}
+      {(vencidas.length > 0 || vencendo.length > 0) && (
+        <section className="panel border-red-500/40">
+          <h3>Contas vencidas e a vencer (7 dias)</h3>
+          <div className="grid gap-4 xl:grid-cols-2">
+            <div>
+              <p className="mb-2 text-xs font-bold uppercase text-red-300">Vencidas ({vencidas.length})</p>
+              <ul className="space-y-1.5 text-sm">
+                {vencidas.slice(0, 8).map(e => (
+                  <li key={e.id} className="flex items-center justify-between gap-2">
+                    <span className="truncate">{e.description} <span className="text-slate-500">· {e.type === 'receber' ? 'a receber' : 'a pagar'}</span></span>
+                    <span className="shrink-0"><b className="text-red-400">{money(e.amount)}</b> <span className="text-xs text-slate-500">{brDate(e.due_date)}</span></span>
+                  </li>
+                ))}
+                {vencidas.length > 8 && <li className="text-xs text-slate-500">+ {vencidas.length - 8} outras…</li>}
+              </ul>
+            </div>
+            <div>
+              <p className="mb-2 text-xs font-bold uppercase text-yellow-300">Vencem em 7 dias ({vencendo.length})</p>
+              <ul className="space-y-1.5 text-sm">
+                {vencendo.slice(0, 8).map(e => (
+                  <li key={e.id} className="flex items-center justify-between gap-2">
+                    <span className="truncate">{e.description}</span>
+                    <span className="shrink-0"><b>{money(e.amount)}</b> <span className="text-xs text-slate-500">{brDate(e.due_date)}</span></span>
+                  </li>
+                ))}
+                {!vencendo.length && <li className="text-xs text-slate-500">Nenhuma conta a vencer.</li>}
+              </ul>
+            </div>
+          </div>
+        </section>
+      )}
 
       <form onSubmit={save} className="panel">
         <div className="flex items-center justify-between gap-3 mb-4">
@@ -1304,6 +1592,13 @@ function FinancePage() {
           </div>
 
           <div>
+            <label className="label">Categoria (DRE)</label>
+            <select className="input" value={form.category} onChange={e => setForm({ ...form, category: e.target.value })}>
+              {CATEGORIAS_FINANCEIRO.map(c => <option key={c}>{c}</option>)}
+            </select>
+          </div>
+
+          <div>
             <label className="label">Forma</label>
             <select className="input" value={form.payment_method} onChange={e => setForm({ ...form, payment_method: e.target.value })}>
               <option>Dinheiro</option>
@@ -1321,6 +1616,11 @@ function FinancePage() {
           </div>
 
           <div>
+            <label className="label">Taxa cartão (R$)</label>
+            <input className="input" type="number" step="0.01" placeholder="0.00" value={form.fee} onChange={e => setForm({ ...form, fee: e.target.value })} />
+          </div>
+
+          <div>
             <label className="label">Vencimento</label>
             <input className="input" type="date" value={form.due_date} onChange={e => setForm({ ...form, due_date: e.target.value })} />
           </div>
@@ -1328,6 +1628,11 @@ function FinancePage() {
           <div>
             <label className="label">Data de pagamento</label>
             <input className="input" type="date" value={form.paid_at} onChange={e => setForm({ ...form, paid_at: e.target.value })} />
+          </div>
+
+          <div className="md:col-span-2">
+            <label className="label">Observações / nº do documento</label>
+            <input className="input" placeholder="Ex: NF-e 12345, recibo…" value={form.notes} onChange={e => setForm({ ...form, notes: e.target.value })} />
           </div>
         </div>
 
@@ -1361,6 +1666,32 @@ function FinancePage() {
 
       <section className="panel">
         <h3>Consultar lançamentos financeiros</h3>
+        <div className="mb-4 grid gap-3 sm:grid-cols-3">
+          <div>
+            <label className="label">Filtrar por categoria</label>
+            <select className="input" value={filtroCategoria} onChange={e => setFiltroCategoria(e.target.value)}>
+              <option value="">Todas</option>
+              {CATEGORIAS_FINANCEIRO.map(c => <option key={c}>{c}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="label">Filtrar por tipo</label>
+            <select className="input" value={filtroTipo} onChange={e => setFiltroTipo(e.target.value)}>
+              <option value="">Todos</option>
+              <option value="entrada">Entrada</option>
+              <option value="saida">Saída</option>
+              <option value="receber">A receber</option>
+              <option value="pagar">A pagar</option>
+              <option value="sangria">Sangria</option>
+              <option value="suprimento">Suprimento</option>
+            </select>
+          </div>
+          <div className="flex items-end">
+            <button className="btn2 w-full" onClick={() => exportCsvFinanceiro(monthEntries)}>
+              <Download size={16} className="mr-1 inline" /> Exportar CSV (contábil)
+            </button>
+          </div>
+        </div>
         <div className="overflow-auto">
           <table className="w-full text-sm">
             <thead>
@@ -1368,9 +1699,11 @@ function FinancePage() {
                 <th>Data</th>
                 <th>Descrição</th>
                 <th>Tipo</th>
+                <th>Categoria</th>
                 <th>Forma</th>
                 <th>Cliente/Fornecedor</th>
                 <th>Valor</th>
+                <th>Taxa</th>
                 <th>Status</th>
                 <th>Ações</th>
               </tr>
@@ -1378,12 +1711,14 @@ function FinancePage() {
             <tbody>
               {monthEntries.map(e => (
                 <tr key={e.id}>
-                  <td>{new Date(e.created_at).toLocaleString('pt-BR')}</td>
-                  <td>{e.description}</td>
+                  <td>{new Date(e.paid_at || e.created_at).toLocaleDateString('pt-BR')}</td>
+                  <td>{e.description}{e.notes ? <span className="block text-xs text-slate-500">{e.notes}</span> : null}</td>
                   <td>{e.type}</td>
+                  <td><span className="tag-green" style={{ background: 'rgba(56,189,248,.12)', color: '#7dd3fc' }}>{e.category || 'Diversos'}</span></td>
                   <td>{e.payment_method || '-'}</td>
                   <td>{e.customers?.name || e.suppliers?.name || '-'}</td>
                   <td>{money(e.amount)}</td>
+                  <td>{Number(e.fee || 0) > 0 ? <span className="text-yellow-300">{money(e.fee)}</span> : '-'}</td>
                   <td>{e.paid_at ? <span className="tag-green">Pago</span> : <span className="tag-yellow">Aberto</span>}</td>
                   <td className="space-x-2 whitespace-nowrap">
                     {!e.paid_at && <button className="btn2" onClick={() => pay(e)}>Baixar</button>}
@@ -1392,7 +1727,7 @@ function FinancePage() {
                   </td>
                 </tr>
               ))}
-              {!monthEntries.length && <tr><td colSpan={8} className="text-slate-500">Nenhum lançamento no mês.</td></tr>}
+              {!monthEntries.length && <tr><td colSpan={10} className="text-slate-500">Nenhum lançamento no mês.</td></tr>}
             </tbody>
           </table>
         </div>
@@ -1938,6 +2273,7 @@ function PDVPage() {
       customer_id: customerId || null,
       description: `Venda ${sale.id}`,
       type: paymentMethod === 'Fiado' ? 'receber' : 'entrada',
+      category: 'Receita de vendas',
       payment_method: paymentMethod,
       amount: total,
       due_date: paymentMethod === 'Fiado' ? today() : null,
@@ -2281,6 +2617,43 @@ function ProductsPage() {
     await load()
   }
 
+  // Ajuste de inventário: define a quantidade real contada e registra movimentação
+  async function ajustarInventario(item: Product) {
+    if (!item.id) return
+    const atual = Number(item.stock || 0)
+    const entrada = prompt(
+      `Ajuste de inventário — ${item.name}\n\nEstoque atual: ${atual}\nDigite a quantidade CONTADA (estoque real):`,
+      String(atual)
+    )
+    if (entrada === null) return
+    const novo = Number(entrada.replace(',', '.'))
+    if (!Number.isFinite(novo) || novo < 0) return alert('Quantidade inválida.')
+    if (novo === atual) return setMessage('Sem alteração: quantidade contada igual ao estoque atual.')
+
+    const motivo = prompt('Motivo do ajuste (opcional):', 'Contagem de inventário') || 'Contagem de inventário'
+    const user_id = await getUserId()
+    const delta = novo - atual
+
+    const { error } = await supabase.from('products')
+      .update({ stock: novo })
+      .eq('id', item.id)
+      .eq('user_id', user_id)
+    if (error) return setMessage(error.message)
+
+    await supabase.from('stock_movements').insert({
+      user_id,
+      product_id: item.id,
+      movement_type: 'ajuste_inventario',
+      quantity: delta,
+      previous_stock: atual,
+      new_stock: novo,
+      reason: motivo
+    })
+
+    setMessage(`Estoque de "${item.name}" ajustado: ${atual} → ${novo} (${delta > 0 ? '+' : ''}${delta}).`)
+    await load()
+  }
+
   function cancelEdit() {
     setEditingId(null)
     setForm(emptyProduct)
@@ -2472,6 +2845,34 @@ function ProductsPage() {
             <label className="label">Estoque mínimo</label>
             <input className="input" type="number" placeholder="Ex: 3" value={form.min_stock || ''} onChange={e => setForm({ ...form, min_stock: Number(e.target.value || 0) })} />
           </div>
+
+          <div>
+            <label className="label">Validade</label>
+            <input className="input" type="date" value={form.validade || ''} onChange={e => setForm({ ...form, validade: e.target.value })} />
+          </div>
+
+          <div>
+            <label className="label">NCM (fiscal)</label>
+            <input className="input" placeholder="Ex: 85171231" value={form.ncm || ''} onChange={e => setForm({ ...form, ncm: e.target.value })} />
+          </div>
+
+          <div className="md:col-span-2">
+            <label className="label">Margem calculada</label>
+            <div className="input flex items-center justify-between bg-slate-900">
+              {(() => {
+                const custo = Number(form.cost_price || 0)
+                const venda = Number(form.sale_price || 0)
+                const lucro = venda - custo
+                const pct = venda > 0 ? (lucro / venda) * 100 : 0
+                return (
+                  <>
+                    <span className="text-slate-400 text-xs">Lucro por unidade: <b className={lucro >= 0 ? 'text-emerald-400' : 'text-red-400'}>{money(lucro)}</b></span>
+                    <b className={pct >= 30 ? 'text-emerald-400' : pct >= 15 ? 'text-yellow-300' : 'text-red-400'}>{pct.toFixed(1).replace('.', ',')}%</b>
+                  </>
+                )
+              })()}
+            </div>
+          </div>
         </div>
 
         <button className="btn mt-4">{editingId ? 'Salvar alterações' : 'Adicionar produto'}</button>
@@ -2520,29 +2921,45 @@ function ProductsPage() {
                 <th>Qtd</th>
                 <th>Pago</th>
                 <th>Final</th>
+                <th>Margem</th>
+                <th>Validade</th>
                 <th>Marca</th>
                 <th>Status</th>
                 <th>Ações</th>
               </tr>
             </thead>
             <tbody>
-              {filteredItems.map(p => (
+              {filteredItems.map(p => {
+                const lucro = Number(p.sale_price || 0) - Number(p.cost_price || 0)
+                const pct = Number(p.sale_price || 0) > 0 ? (lucro / Number(p.sale_price)) * 100 : 0
+                const hojeStr = today()
+                const vencido = p.validade && p.validade < hojeStr
+                const venceSoon = p.validade && !vencido && p.validade <= dateDaysAgo(-30)
+                return (
                 <tr key={p.id}>
                   <td>{p.name}</td>
                   <td>{p.product_code || '-'}</td>
                   <td>{p.barcode || '-'}</td>
-                  <td>{p.stock}</td>
+                  <td className={Number(p.stock || 0) <= Number(p.min_stock || 0) ? 'font-bold text-yellow-300' : ''}>{p.stock}</td>
                   <td>{money(p.cost_price)}</td>
                   <td>{money(p.sale_price)}</td>
+                  <td><b className={pct >= 30 ? 'text-emerald-400' : pct >= 15 ? 'text-yellow-300' : 'text-red-400'}>{pct.toFixed(0)}%</b></td>
+                  <td>
+                    {p.validade
+                      ? <span className={vencido ? 'tag-red' : venceSoon ? 'tag-yellow' : 'tag-green'}>{brDate(p.validade)}</span>
+                      : '-'}
+                  </td>
                   <td>{p.brand || '-'}</td>
                   <td>{p.is_active === false ? 'Inativo' : 'Ativo'}</td>
                   <td className="space-x-2 whitespace-nowrap">
+                    <button className="btn2" onClick={() => ajustarInventario(p)}>Ajustar</button>
                     <button className="btn2" onClick={() => edit(p)}>Alterar</button>
                     <button className={p.is_active === false ? "btn2" : "btn-danger"} onClick={() => setProductActive(p)}>{p.is_active === false ? 'Reativar' : 'Inativar'}</button>
                   </td>
                 </tr>
-              ))}
-              {!filteredItems.length && <tr><td colSpan={9} className="text-slate-500">{items.length ? 'Nenhum produto ativo corresponde à pesquisa.' : 'Nenhum produto cadastrado.'}</td></tr>}
+                )
+              })}
+              {!filteredItems.length && <tr><td colSpan={11} className="text-slate-500">{items.length ? 'Nenhum produto ativo corresponde à pesquisa.' : 'Nenhum produto cadastrado.'}</td></tr>}
             </tbody>
           </table>
         </div>
@@ -3314,6 +3731,7 @@ function ServiceOrdersPage() {
       await supabase.from('financial_entries').insert({
         user_id, customer_id: form.customer_id || null, service_order_id: saved.id,
         description: `Entrada da ${formatOSNumber(saved.os_number)}`,
+        category: 'Receita de serviços',
         type: 'entrada', payment_method: form.payment_method, amount: paidEntry,
         paid_at: new Date().toISOString()
       })
@@ -3323,6 +3741,7 @@ function ServiceOrdersPage() {
       await supabase.from('financial_entries').insert({
         user_id, customer_id: form.customer_id || null, service_order_id: saved.id,
         description: `Saldo restante da ${formatOSNumber(saved.os_number)}`,
+        category: 'Receita de serviços',
         type: 'receber', payment_method: form.payment_method, amount: remaining,
         due_date: form.estimated_deadline || null, paid_at: null
       })
@@ -3964,6 +4383,7 @@ function RomaneiosPage({ setPageFromRomaneio }: { setPageFromRomaneio?: (p: Page
       customer_id: form.customer_id || null,
       romaneio_id: saved.id,
       description: `Romaneio ${saved.romaneio_number ? String(saved.romaneio_number).padStart(6, '0') : saved.id.slice(0, 8)}`,
+      category: 'Receita de vendas',
       type: form.payment_status === 'Pago' ? 'entrada' : 'receber',
       payment_method: form.payment_method,
       amount: total,
@@ -4407,6 +4827,367 @@ function RomaneiosPage({ setPageFromRomaneio }: { setPageFromRomaneio?: (p: Page
   )
 }
 
+// ── Documentos fiscais: cadastro + armazenamento de XML ─────────────────────
+function FiscalPage() {
+  const [docs, setDocs] = useState<any[]>([])
+  const [message, setMessage] = useState('')
+  const [loadingXml, setLoadingXml] = useState<string | null>(null)
+  const [form, setForm] = useState<any>({
+    doc_type: 'NFC-e',
+    doc_number: '',
+    series: '',
+    access_key: '',
+    recipient: '',
+    amount: '',
+    status: 'emitida',
+    sale_id: '',
+    issued_at: today()
+  })
+
+  async function load() {
+    const user_id = await getUserId()
+    const { data, error } = await supabase
+      .from('fiscal_documents')
+      .select('*')
+      .eq('user_id', user_id)
+      .order('created_at', { ascending: false })
+    if (error) setMessage(error.message)
+    setDocs(data || [])
+  }
+
+  useEffect(() => { load() }, [])
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault()
+    const user_id = await getUserId()
+    const { error } = await supabase.from('fiscal_documents').insert({
+      user_id,
+      doc_type: form.doc_type,
+      doc_number: form.doc_number,
+      series: form.series,
+      access_key: form.access_key,
+      recipient: form.recipient,
+      amount: Number(form.amount || 0),
+      status: form.status,
+      sale_id: form.sale_id || null,
+      issued_at: form.issued_at ? new Date(`${form.issued_at}T12:00:00`).toISOString() : null
+    })
+    if (error) return setMessage(error.message)
+    setMessage(`Documento ${form.doc_type} nº ${form.doc_number} registrado com sucesso.`)
+    setForm({ ...form, doc_number: '', access_key: '', recipient: '', amount: '' })
+    await load()
+  }
+
+  // Lê um arquivo .xml e anexa ao documento selecionado
+  async function anexarXml(doc: any, file: File) {
+    setLoadingXml(doc.id)
+    try {
+      const conteudo = await file.text()
+      const { error } = await supabase.from('fiscal_documents')
+        .update({ xml_content: conteudo })
+        .eq('id', doc.id)
+      if (error) throw error
+      setMessage(`XML "${file.name}" anexado ao documento nº ${doc.doc_number}.`)
+      await load()
+    } catch (err: any) {
+      setMessage(`Falha ao anexar XML: ${err?.message || err}`)
+    } finally {
+      setLoadingXml(null)
+    }
+  }
+
+  function baixarXml(doc: any) {
+    if (!doc.xml_content) return setMessage('Este documento não tem XML anexado.')
+    const blob = new Blob([doc.xml_content], { type: 'application/xml' })
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(blob)
+    a.download = `${doc.doc_type}-${doc.doc_number || doc.id}.xml`
+    a.click()
+    URL.revokeObjectURL(a.href)
+  }
+
+  async function remover(doc: any) {
+    if (!confirm(`Excluir o documento ${doc.doc_type} nº ${doc.doc_number}?`)) return
+    const user_id = await getUserId()
+    const { error } = await supabase.from('fiscal_documents').delete().eq('id', doc.id).eq('user_id', user_id)
+    if (error) return setMessage(error.message)
+    setMessage('Documento excluído.')
+    await load()
+  }
+
+  const emitidosMes = docs.filter(d => String(d.issued_at || d.created_at).slice(0, 7) === currentMonth())
+  const valorMes = emitidosMes.filter(d => d.status === 'emitida').reduce((a, d) => a + Number(d.amount || 0), 0)
+  const cancelados = docs.filter(d => d.status === 'cancelada').length
+  const comXml = docs.filter(d => !!d.xml_content).length
+
+  return (
+    <div className="space-y-4">
+      <div className="grid md:grid-cols-4 gap-4">
+        <Card title="Emitidos no mês" value={String(emitidosMes.length)} icon={FileText} />
+        <Card title="Valor emitido no mês" value={money(valorMes)} icon={Banknote} />
+        <Card title="Cancelados" value={String(cancelados)} icon={Trash2} />
+        <Card title="XMLs armazenados" value={String(comXml)} icon={Save} />
+      </div>
+
+      <div className="panel border-emerald-500/30 text-sm text-slate-400">
+        <b className="text-slate-200">Sobre a emissão automática:</b> este módulo registra e armazena seus documentos
+        fiscais e XMLs. A emissão automática (assinar e transmitir à SEFAZ) exige integração com um emissor autorizado
+        (ex.: Bling, Tiny, Conta Azul ou software fiscal com certificado A1). Quando quiser, podemos plugar a API do
+        seu provedor aqui — o registro e o armazenamento de XML já funcionam.
+      </div>
+
+      <form onSubmit={save} className="panel">
+        <h3>Registrar documento fiscal</h3>
+        <div className="grid md:grid-cols-6 gap-3">
+          <div>
+            <label className="label">Tipo</label>
+            <select className="input" value={form.doc_type} onChange={e => setForm({ ...form, doc_type: e.target.value })}>
+              <option>NFC-e</option>
+              <option>NF-e</option>
+              <option>NFS-e</option>
+              <option>CT-e</option>
+              <option>Cupom fiscal</option>
+              <option>Outro</option>
+            </select>
+          </div>
+          <div>
+            <label className="label">Número</label>
+            <input className="input" placeholder="Ex: 000123" value={form.doc_number} onChange={e => setForm({ ...form, doc_number: e.target.value })} required />
+          </div>
+          <div>
+            <label className="label">Série</label>
+            <input className="input" placeholder="Ex: 1" value={form.series} onChange={e => setForm({ ...form, series: e.target.value })} />
+          </div>
+          <div className="md:col-span-2">
+            <label className="label">Chave de acesso</label>
+            <input className="input" placeholder="44 dígitos" value={form.access_key} onChange={e => setForm({ ...form, access_key: e.target.value })} />
+          </div>
+          <div>
+            <label className="label">Data emissão</label>
+            <input className="input" type="date" value={form.issued_at} onChange={e => setForm({ ...form, issued_at: e.target.value })} />
+          </div>
+          <div className="md:col-span-2">
+            <label className="label">Destinatário</label>
+            <input className="input" placeholder="Nome / CNPJ" value={form.recipient} onChange={e => setForm({ ...form, recipient: e.target.value })} />
+          </div>
+          <div>
+            <label className="label">Valor</label>
+            <input className="input" type="number" step="0.01" placeholder="0.00" value={form.amount} onChange={e => setForm({ ...form, amount: e.target.value })} />
+          </div>
+          <div>
+            <label className="label">Status</label>
+            <select className="input" value={form.status} onChange={e => setForm({ ...form, status: e.target.value })}>
+              <option value="emitida">Emitida</option>
+              <option value="pendente">Pendente</option>
+              <option value="cancelada">Cancelada</option>
+            </select>
+          </div>
+        </div>
+        <button className="btn mt-4">Registrar documento</button>
+        {message && <p className="mini mt-4">{message}</p>}
+      </form>
+
+      <section className="panel">
+        <h3>Documentos registrados</h3>
+        <div className="overflow-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr>
+                <th>Tipo</th>
+                <th>Número</th>
+                <th>Destinatário</th>
+                <th>Valor</th>
+                <th>Emissão</th>
+                <th>Status</th>
+                <th>XML</th>
+                <th>Ações</th>
+              </tr>
+            </thead>
+            <tbody>
+              {docs.map(d => (
+                <tr key={d.id}>
+                  <td>{d.doc_type}</td>
+                  <td>{d.doc_number || '-'}{d.series ? <span className="text-xs text-slate-500"> · série {d.series}</span> : null}</td>
+                  <td className="max-w-40 truncate">{d.recipient || '-'}</td>
+                  <td>{money(d.amount)}</td>
+                  <td>{d.issued_at ? brDate(d.issued_at) : '-'}</td>
+                  <td>
+                    {d.status === 'emitida' && <span className="tag-green">Emitida</span>}
+                    {d.status === 'pendente' && <span className="tag-yellow">Pendente</span>}
+                    {d.status === 'cancelada' && <span className="tag-red">Cancelada</span>}
+                  </td>
+                  <td>{d.xml_content ? <span className="tag-green">Anexado</span> : <span className="text-xs text-slate-500">—</span>}</td>
+                  <td className="space-x-2 whitespace-nowrap">
+                    <label className="btn2 inline-flex cursor-pointer">
+                      {loadingXml === d.id ? 'Anexando…' : 'Anexar XML'}
+                      <input type="file" accept=".xml,text/xml,application/xml" className="hidden" disabled={loadingXml === d.id}
+                        onChange={e => { const f = e.target.files?.[0]; if (f) anexarXml(d, f); e.target.value = '' }} />
+                    </label>
+                    {d.xml_content && <button className="btn2" onClick={() => baixarXml(d)}>Baixar XML</button>}
+                    <button className="btn-danger" onClick={() => remover(d)}>Excluir</button>
+                  </td>
+                </tr>
+              ))}
+              {!docs.length && <tr><td colSpan={8} className="text-slate-500">Nenhum documento fiscal registrado.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  )
+}
+
+// ── Segurança: perfis de acesso ─────────────────────────────────────────────
+function SecurityPage() {
+  const [roles, setRoles] = useState<any[]>([])
+  const [message, setMessage] = useState('')
+  const [meuEmail, setMeuEmail] = useState('')
+  const [form, setForm] = useState({ email: '', role: 'vendedor', display_name: '' })
+
+  async function load() {
+    const user_id = await getUserId()
+    const email = String(await getUserEmail() || '').toLowerCase()
+    setMeuEmail(email)
+    const { data, error } = await supabase.from('user_roles').select('*').order('created_at')
+    if (error) setMessage(error.message)
+    setRoles(data || [])
+    void user_id
+  }
+
+  useEffect(() => { load() }, [])
+
+  async function salvar(e: React.FormEvent) {
+    e.preventDefault()
+    const email = form.email.toLowerCase().trim()
+    if (!email) return setMessage('Informe o e-mail do usuário.')
+    if (email === meuEmail) return setMessage('Você já é o administrador desta conta — não é possível alterar seu próprio papel aqui.')
+
+    const { error } = await supabase.from('user_roles').upsert({
+      email,
+      role: form.role,
+      display_name: form.display_name
+    }, { onConflict: 'email' })
+    if (error) return setMessage(error.message)
+    setMessage(`Perfil de ${email} salvo como ${ROLE_LABEL[form.role as UserRole]}.`)
+    setForm({ email: '', role: 'vendedor', display_name: '' })
+    await load()
+  }
+
+  async function mudarPapel(row: any, novo: string) {
+    const { error } = await supabase.from('user_roles').update({ role: novo }).eq('email', row.email)
+    if (error) return setMessage(error.message)
+    setMessage(`${row.email} agora é ${ROLE_LABEL[novo as UserRole]}.`)
+    await load()
+  }
+
+  async function remover(row: any) {
+    if (!confirm(`Remover o perfil de ${row.email}? Ele voltará a ter acesso de administrador.`)) return
+    const { error } = await supabase.from('user_roles').delete().eq('email', row.email)
+    if (error) return setMessage(error.message)
+    setMessage('Perfil removido.')
+    await load()
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="panel">
+        <h3>Perfis de acesso</h3>
+        <p className="text-sm text-slate-400 mb-4">
+          Controle quem vê o quê. <b className="text-slate-200">Administrador</b> e <b className="text-slate-200">Gerente</b>
+          acessam tudo; <b className="text-slate-200">Vendedor</b> não vê Financeiro/Relatórios/Configurações;
+          <b className="text-slate-200"> Estoquista</b> vê apenas Dashboard, Produtos, Ordens e Romaneios.
+          Um usuário sem perfil cadastrado é tratado como administrador. Cadastre o e-mail do funcionário <i>antes</i>
+          dele entrar pela primeira vez.
+        </p>
+        <ul className="mb-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+          {(Object.keys(ROLE_LABEL) as UserRole[]).map(r => (
+            <li key={r} className="mini">
+              <b className="text-emerald-300">{ROLE_LABEL[r]}</b>
+              <p className="text-xs text-slate-500 mt-1">
+                {r === 'admin' && 'Acesso total, inclui segurança e fiscal'}
+                {r === 'gerente' && 'Acesso total às operações'}
+                {r === 'vendedor' && 'PDV, clientes, produtos, ordens'}
+                {r === 'estoquista' && 'Produtos, ordens, romaneios'}
+              </p>
+            </li>
+          ))}
+        </ul>
+
+        <form onSubmit={salvar} className="grid md:grid-cols-4 gap-3">
+          <div>
+            <label className="label">E-mail do funcionário</label>
+            <input className="input" type="email" placeholder="funcionario@loja.com" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} required />
+          </div>
+          <div>
+            <label className="label">Nome (opcional)</label>
+            <input className="input" placeholder="Ex: Maria" value={form.display_name} onChange={e => setForm({ ...form, display_name: e.target.value })} />
+          </div>
+          <div>
+            <label className="label">Perfil</label>
+            <select className="input" value={form.role} onChange={e => setForm({ ...form, role: e.target.value })}>
+              <option value="gerente">Gerente</option>
+              <option value="vendedor">Vendedor</option>
+              <option value="estoquista">Estoquista</option>
+              <option value="admin">Administrador</option>
+            </select>
+          </div>
+          <div className="flex items-end">
+            <button className="btn w-full">Salvar perfil</button>
+          </div>
+        </form>
+        {message && <p className="mini mt-4">{message}</p>}
+      </div>
+
+      <section className="panel">
+        <h3>Perfis cadastrados</h3>
+        <div className="overflow-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr><th>E-mail</th><th>Nome</th><th>Perfil atual</th><th>Ações</th></tr>
+            </thead>
+            <tbody>
+              {roles.map(r => (
+                <tr key={r.email}>
+                  <td>{r.email}{r.email === meuEmail ? <span className="tag-green ml-2">você</span> : null}</td>
+                  <td>{r.display_name || '-'}</td>
+                  <td>
+                    {r.email === meuEmail
+                      ? <b className="text-emerald-300">{ROLE_LABEL[(r.role || 'admin') as UserRole] || r.role}</b>
+                      : (
+                        <select className="input min-h-0 py-1 text-xs" value={r.role} onChange={e => mudarPapel(r, e.target.value)}>
+                          <option value="admin">Administrador</option>
+                          <option value="gerente">Gerente</option>
+                          <option value="vendedor">Vendedor</option>
+                          <option value="estoquista">Estoquista</option>
+                        </select>
+                      )}
+                  </td>
+                  <td>
+                    {r.email !== meuEmail && (
+                      <button className="btn-danger" onClick={() => remover(r)}>Remover</button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+              {!roles.length && <tr><td colSpan={4} className="text-slate-500">Nenhum perfil extra cadastrado — todos os usuários são administradores.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section className="panel">
+        <h3>Proteção de dados</h3>
+        <ul className="space-y-2 text-sm text-slate-400">
+          <li>• Dados isolados por usuário (RLS no Supabase) — cada conta só vê as próprias tabelas.</li>
+          <li>• Perfis de acesso com princípio do menor privilégio: cada função enxerga só o necessário.</li>
+          <li>• Alterações de papel entram em vigor no próximo carregamento da página do funcionário.</li>
+          <li>• XMLs fiscais armazenados no banco, vinculados ao usuário dono.</li>
+        </ul>
+      </section>
+    </div>
+  )
+}
+
 function App() {
   const [session, setSession] = useState<any>(null)
   const [page, setPage] = useState<Page>('dashboard')
@@ -4414,6 +5195,7 @@ function App() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [storeName, setStoreName] = useState('Minha Loja')
   const [loading, setLoading] = useState(true)
+  const [role, setRole] = useState<UserRole>('admin')
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -4436,6 +5218,9 @@ function App() {
       const name = String(settings.store_name || '').trim() || 'Minha Loja'
       setStoreName(name)
       document.title = name
+
+      const r = await getMyRole()
+      if (mounted) setRole(r)
     }
 
     function handleSettingsUpdated(event: Event) {
@@ -4469,35 +5254,44 @@ function App() {
     romaneios: 'Romaneios',
     ordens_servico: 'Ordens de Serviço',
     historico_cliente: 'Histórico do Cliente',
-    configuracoes: 'Configurações'
+    configuracoes: 'Configurações',
+    fiscal: 'Documentos Fiscais',
+    seguranca: 'Segurança e Perfis'
   }
+
+  // Bloqueio por perfil: se a página não é permitida, volta para o dashboard
+  const paginasPermitidas = ROLE_PAGES[role]
+  const pageEfetiva: Page = paginasPermitidas && !paginasPermitidas.includes(page) ? 'dashboard' : page
 
   return (
     <div className="flex min-h-screen w-full overflow-x-hidden bg-slate-950 text-slate-100">
       <Sidebar
-        page={page}
+        page={pageEfetiva}
         setPage={setPage}
         collapsed={menuCollapsed}
         setCollapsed={setMenuCollapsed}
         mobileOpen={mobileMenuOpen}
         setMobileOpen={setMobileMenuOpen}
         storeName={storeName}
+        role={role}
       />
       <main className="min-w-0 flex-1 overflow-x-hidden">
-        <Header title={titles[page]} onOpenMenu={() => setMobileMenuOpen(true)} />
+        <Header title={titles[pageEfetiva]} onOpenMenu={() => setMobileMenuOpen(true)} />
         <div className="w-full max-w-full p-3 sm:p-4 lg:p-6">
-          {page === 'dashboard' && <Dashboard />}
-          {page === 'caixa' && <CashPage />}
-          {page === 'pdv' && <PDVPage />}
-          {page === 'ordens' && <ServiceOrdersPage />}
-          {page === 'financeiro' && <FinancePage />}
-          {page === 'relatorios' && <ReportsPage />}
-          {page === 'produtos' && <ProductsPage />}
-          {page === 'clientes' && <CustomersPage />}
-          {page === 'romaneios' && <RomaneiosPage setPageFromRomaneio={setPage} />}
-          {page === 'ordens_servico' && <ServiceOrdersPage />}
-          {page === 'historico_cliente' && <CustomerHistoryPage />}
-          {page === 'configuracoes' && <SettingsPage />}
+          {pageEfetiva === 'dashboard' && <Dashboard />}
+          {pageEfetiva === 'caixa' && <CashPage />}
+          {pageEfetiva === 'pdv' && <PDVPage />}
+          {pageEfetiva === 'ordens' && <ServiceOrdersPage />}
+          {pageEfetiva === 'financeiro' && <FinancePage />}
+          {pageEfetiva === 'relatorios' && <ReportsPage />}
+          {pageEfetiva === 'produtos' && <ProductsPage />}
+          {pageEfetiva === 'clientes' && <CustomersPage />}
+          {pageEfetiva === 'romaneios' && <RomaneiosPage setPageFromRomaneio={setPage} />}
+          {pageEfetiva === 'ordens_servico' && <ServiceOrdersPage />}
+          {pageEfetiva === 'historico_cliente' && <CustomerHistoryPage />}
+          {pageEfetiva === 'configuracoes' && <SettingsPage />}
+          {pageEfetiva === 'fiscal' && <FiscalPage />}
+          {pageEfetiva === 'seguranca' && <SecurityPage />}
         </div>
       </main>
     </div>
