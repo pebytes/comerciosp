@@ -2,7 +2,7 @@
 
 import React from 'react'
 
-const PALETA = ['#34d399', '#38bdf8', '#fbbf24', '#f472b6', '#a78bfa', '#fb7185', '#2dd4bf', '#facc15']
+const PALETA = ['#eab308', '#f59e0b', '#374151', '#9ca3af', '#facc15', '#854d0e', '#6b7280', '#fde047']
 
 export function corDoIndice(i: number) {
   return PALETA[i % PALETA.length]
@@ -63,15 +63,15 @@ export function LineChart({
         const y = padT + ih - t * ih
         return (
           <g key={t}>
-            <line x1={padL} y1={y} x2={w - padR} y2={y} stroke="#334155" strokeWidth="0.7" strokeDasharray="3 4" />
-            <text x={padL - 6} y={y + 3} textAnchor="end" fontSize="9" fill="#64748b">{formatarCurto(max * t)}</text>
+            <line x1={padL} y1={y} x2={w - padR} y2={y} stroke="#e5e7eb" strokeWidth="0.7" strokeDasharray="3 4" />
+            <text x={padL - 6} y={y + 3} textAnchor="end" fontSize="9" fill="#6b7280">{formatarCurto(max * t)}</text>
           </g>
         )
       })}
 
       {labels.map((l, i) =>
         i % passo === 0 ? (
-          <text key={i} x={padL + (i / n) * iw} y={h - 8} textAnchor="middle" fontSize="9" fill="#64748b">{l}</text>
+          <text key={i} x={padL + (i / n) * iw} y={h - 8} textAnchor="middle" fontSize="9" fill="#6b7280">{l}</text>
         ) : null
       )}
 
@@ -125,8 +125,8 @@ export function BarChart({
         const y = padT + ih - t * ih
         return (
           <g key={t}>
-            <line x1={padL} y1={y} x2={w - padR} y2={y} stroke="#334155" strokeWidth="0.7" strokeDasharray="3 4" />
-            <text x={padL - 6} y={y + 3} textAnchor="end" fontSize="9" fill="#64748b">{formatarCurto(max * t)}</text>
+            <line x1={padL} y1={y} x2={w - padR} y2={y} stroke="#e5e7eb" strokeWidth="0.7" strokeDasharray="3 4" />
+            <text x={padL - 6} y={y + 3} textAnchor="end" fontSize="9" fill="#6b7280">{formatarCurto(max * t)}</text>
           </g>
         )
       })}
@@ -136,14 +136,14 @@ export function BarChart({
         const hs = (saidas[i] / max) * ih
         return (
           <g key={i}>
-            <rect x={x - bw - 1.5} y={padT + ih - he} width={bw} height={he} rx="2" fill="#34d399">
+            <rect x={x - bw - 1.5} y={padT + ih - he} width={bw} height={he} rx="2" fill="#eab308">
               <title>{`${l} — Entradas: ${entradas[i].toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`}</title>
             </rect>
-            <rect x={x + 1.5} y={padT + ih - hs} width={bw} height={hs} rx="2" fill="#f43f5e">
+            <rect x={x + 1.5} y={padT + ih - hs} width={bw} height={hs} rx="2" fill="#374151">
               <title>{`${l} — Saídas: ${saidas[i].toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`}</title>
             </rect>
             {i % passo === 0 && (
-              <text x={x} y={h - 8} textAnchor="middle" fontSize="9" fill="#64748b">{l}</text>
+              <text x={x} y={h - 8} textAnchor="middle" fontSize="9" fill="#6b7280">{l}</text>
             )}
           </g>
         )
@@ -167,7 +167,7 @@ export function DonutChart({
 
   if (!total) {
     return (
-      <div className="flex h-[170px] items-center justify-center text-sm text-slate-500">Sem dados no período.</div>
+      <div className="flex h-[170px] items-center justify-center text-sm text-gray-400">Sem dados no período.</div>
     )
   }
 
@@ -195,8 +195,8 @@ export function DonutChart({
             return el
           })}
         </g>
-        <text x="80" y="76" textAnchor="middle" fontSize="10" fill="#94a3b8">Total</text>
-        <text x="80" y="92" textAnchor="middle" fontSize="13" fontWeight="700" fill="#e2e8f0">
+        <text x="80" y="76" textAnchor="middle" fontSize="10" fill="#6b7280">Total</text>
+        <text x="80" y="92" textAnchor="middle" fontSize="13" fontWeight="700" fill="#111827">
           {formatarCurto(total)}
         </text>
       </svg>
@@ -205,9 +205,9 @@ export function DonutChart({
           <li key={d.label} className="flex items-center justify-between gap-3">
             <span className="flex min-w-0 items-center gap-2">
               <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: corDoIndice(i) }} />
-              <span className="truncate text-slate-300" title={d.label}>{d.label}</span>
+              <span className="truncate text-gray-500" title={d.label}>{d.label}</span>
             </span>
-            <b className="shrink-0 text-slate-200">{((d.valor / total) * 100).toFixed(0)}%</b>
+            <b className="shrink-0 text-gray-900">{((d.valor / total) * 100).toFixed(0)}%</b>
           </li>
         ))}
       </ul>
@@ -218,18 +218,18 @@ export function DonutChart({
 // ── Barras horizontais (top N) ──────────────────────────────────────────────
 export function HBarChart({ dados, formato = 'money' }: { dados: { label: string; valor: number }[]; formato?: 'money' | 'num' }) {
   const max = Math.max(1, ...dados.map(d => d.valor))
-  if (!dados.length) return <p className="text-sm text-slate-500">Sem dados no período.</p>
+  if (!dados.length) return <p className="text-sm text-gray-400">Sem dados no período.</p>
   return (
     <ul className="space-y-2.5">
       {dados.map((d, i) => (
         <li key={d.label} className="text-xs">
           <div className="mb-1 flex items-center justify-between gap-2">
-            <span className="truncate text-slate-300" title={d.label}>{d.label}</span>
-            <b className="shrink-0 text-slate-100">
+            <span className="truncate text-gray-500" title={d.label}>{d.label}</span>
+            <b className="shrink-0 text-gray-900">
               {formato === 'money' ? d.valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) : d.valor}
             </b>
           </div>
-          <div className="h-2 overflow-hidden rounded-full bg-slate-800">
+          <div className="h-2 overflow-hidden rounded-full bg-gray-200">
             <div
               className="h-2 rounded-full transition-all"
               style={{ width: `${Math.max(3, (d.valor / max) * 100)}%`, background: corDoIndice(i) }}
@@ -242,7 +242,7 @@ export function HBarChart({ dados, formato = 'money' }: { dados: { label: string
 }
 
 // ── Sparkline para cards ────────────────────────────────────────────────────
-export function Sparkline({ valores, cor = '#34d399' }: { valores: number[]; cor?: string }) {
+export function Sparkline({ valores, cor = '#eab308' }: { valores: number[]; cor?: string }) {
   if (valores.length < 2) return null
   const w = 120
   const h = 30
@@ -261,7 +261,7 @@ export function KpiCard({
   valor,
   delta,
   serie,
-  cor = '#34d399',
+  cor = '#eab308',
   icone: Icon,
   detalhe
 }: {
@@ -277,18 +277,18 @@ export function KpiCard({
   return (
     <div className="card flex flex-col gap-2">
       <div className="flex items-start justify-between gap-2">
-        <p className="text-xs font-medium uppercase tracking-wide text-slate-400">{titulo}</p>
+        <p className="text-xs font-medium uppercase tracking-wide text-gray-500">{titulo}</p>
         {Icon && <Icon size={17} style={{ color: cor }} />}
       </div>
       <strong className="text-xl" style={{ color: cor }}>{valor}</strong>
       <div className="flex items-end justify-between gap-2">
         <div className="min-w-0">
           {delta != null && (
-            <span className={`text-xs font-bold ${sobe ? 'text-emerald-400' : 'text-red-400'}`}>
+            <span className={`text-xs font-bold ${sobe ? 'text-amber-600' : 'text-red-600'}`}>
               {sobe ? '▲' : '▼'} {Math.abs(delta).toFixed(1).replace('.', ',')}%
             </span>
           )}
-          {detalhe && <p className="truncate text-[11px] text-slate-500" title={detalhe}>{detalhe}</p>}
+          {detalhe && <p className="truncate text-[11px] text-gray-400" title={detalhe}>{detalhe}</p>}
         </div>
         {serie && <Sparkline valores={serie} cor={cor} />}
       </div>
@@ -299,7 +299,7 @@ export function KpiCard({
 // ── Legenda de séries ───────────────────────────────────────────────────────
 export function Legenda({ series }: { series: { nome: string; cor: string }[] }) {
   return (
-    <div className="flex flex-wrap gap-3 text-xs text-slate-400">
+    <div className="flex flex-wrap gap-3 text-xs text-gray-500">
       {series.map(s => (
         <span key={s.nome} className="flex items-center gap-1.5">
           <span className="h-2 w-4 rounded-sm" style={{ background: s.cor }} />
