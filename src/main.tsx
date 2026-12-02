@@ -228,6 +228,8 @@ function renderCupom59(
     acrescimo: number
     total: number
     pagamento: string
+    valorPago?: number | null
+    troco?: number | null
   }
 ) {
   const lineW = CUPOM_W - CUPOM_M * 2
@@ -316,8 +318,21 @@ function renderCupom59(
   doc.setFont('helvetica', 'normal')
   doc.setFontSize(7.5)
   doc.text(cupomFit(doc, `Pagamento: ${m.pagamento}`, lineW), CUPOM_M, y)
-  y += 5
+  y += 4.6
 
+  if (m.valorPago != null) {
+    doc.setFont('helvetica', 'normal')
+    doc.text('Valor pago', CUPOM_M, y)
+    doc.text(money(m.valorPago), CUPOM_R, y, { align: 'right' })
+    y += 3.8
+    doc.setFont('helvetica', 'bold')
+    doc.text('Troco', CUPOM_M, y)
+    doc.text(money(m.troco || 0), CUPOM_R, y, { align: 'right' })
+    y += 4.8
+    doc.setFont('helvetica', 'normal')
+  }
+
+  y += 0.2
   cupomDash(doc, y)
   y += 5
 
@@ -332,7 +347,7 @@ function renderCupom59(
   return y
 }
 
-function gerarCupom59mm({ saleId, settings, items, subtotal, discount, addition, total, payment }: any) {
+function gerarCupom59mm({ saleId, settings, items, subtotal, discount, addition, total, payment, valorPago, troco }: any) {
   const linhas = (items || []).map((item: CartItem) => {
     const totalItem = item.quantity * item.unit_price - item.discount
     return {
@@ -360,7 +375,9 @@ function gerarCupom59mm({ saleId, settings, items, subtotal, discount, addition,
     desconto: Number(discount || 0),
     acrescimo: Number(addition || 0),
     total: Number(total || 0),
-    pagamento: String(payment || '-')
+    pagamento: String(payment || '-'),
+    valorPago: valorPago == null ? null : Number(valorPago),
+    troco: troco == null ? null : Number(troco)
   }
 
   // Mede a altura exata numa folha de prova e re-renderiza no tamanho final
@@ -471,7 +488,11 @@ async function gerarReciboVendaPorId(saleId: string) {
     desconto: Number(sale.discount || 0),
     acrescimo: Number(sale.addition || 0),
     total: Number(sale.total || 0),
-    pagamento: String(sale.payment_method || '-')
+    pagamento: String(sale.payment_method || '-'),
+    valorPago: sale.payment_method === 'Dinheiro' && Number(sale.amount_paid || 0) > 0
+      ? Number(sale.amount_paid)
+      : null,
+    troco: Number(sale.change_amount || 0)
   }
 
   // Mede a altura exata numa folha de prova e re-renderiza no tamanho final
@@ -1700,6 +1721,7 @@ function PDVPage() {
   const [paymentMethod, setPaymentMethod] = useState('Dinheiro')
   const [saleDiscount, setSaleDiscount] = useState('')
   const [addition, setAddition] = useState('')
+  const [amountPaid, setAmountPaid] = useState('')
   const [message, setMessage] = useState('')
   const [quickOpen, setQuickOpen] = useState(false)
   const [quickForm, setQuickForm] = useState<Product>(emptyProduct)
@@ -1730,6 +1752,11 @@ function PDVPage() {
   const itemDiscount = cart.reduce((a, i) => a + Number(i.discount || 0), 0)
   const total = Math.max(0, subtotal - itemDiscount - Number(saleDiscount || 0) + Number(addition || 0))
   const profit = cart.reduce((a, i) => a + ((i.unit_price - Number(i.product.cost_price || 0)) * i.quantity) - i.discount, 0) - Number(saleDiscount || 0) + Number(addition || 0)
+
+  // Valor pago em dinheiro e troco. Em branco = valor exato.
+  const isCash = paymentMethod === 'Dinheiro'
+  const valorPago = isCash ? (amountPaid.trim() === '' ? total : Number(amountPaid || 0)) : total
+  const troco = valorPago - total
 
   function addProduct(product: Product) {
     if (Number(product.stock) <= 0) return setMessage('Produto sem estoque.')
@@ -1823,6 +1850,7 @@ function PDVPage() {
 
   async function finishSale() {
     if (!cart.length) return setMessage('Carrinho vazio.')
+    if (isCash && valorPago < total) return setMessage(`Valor pago é menor que o total. Falta ${money(total - valorPago)}.`)
     const user_id = await getUserId()
 
     // Na HOMEshop o caixa é permanente. Se a tela ainda estiver sem a sessão
@@ -1846,10 +1874,38 @@ function PDVPage() {
       total,
       profit,
       seller_name: seller,
-      cash_session_id: activeCashSession?.id || null
+      cash_session_id: activeCashSession?.id || null,
+      amount_paid: isCash ? valorPago : (paymentMethod === 'Fiado' ? 0 : total),
+      change_amount: isCash ? Math.max(0, troco) : 0
     }).select().single()
 
-    if (error || !sale) return setMessage(error?.message || 'Erro ao vender.')
+    if (error || !sale) {
+      // Banco ainda sem as colunas de valor pago/troco? Tenta salvar sem elas.
+      if (error && /amount_paid|change_amount/i.test(error.message || '')) {
+        const retry = await supabase.from('sales').insert({
+          user_id,
+          customer_id: customerId || null,
+          status: 'finalizada',
+          payment_method: paymentMethod,
+          subtotal,
+          discount: itemDiscount + Number(saleDiscount || 0),
+          addition: Number(addition || 0),
+          total,
+          profit,
+          seller_name: seller,
+          cash_session_id: activeCashSession?.id || null
+        }).select().single()
+        if (retry.error || !retry.data) return setMessage(retry.error?.message || 'Erro ao vender.')
+        return finalizarVenda(retry.data, activeCashSession?.id || null)
+      }
+      return setMessage(error?.message || 'Erro ao vender.')
+    }
+
+    await finalizarVenda(sale, activeCashSession?.id || null)
+  }
+
+  async function finalizarVenda(sale: any, cashId: string | null) {
+    const user_id = await getUserId()
 
     for (const item of cart) {
       await supabase.from('sale_items').insert({
@@ -1885,7 +1941,7 @@ function PDVPage() {
       amount: total,
       due_date: paymentMethod === 'Fiado' ? today() : null,
       paid_at: paymentMethod === 'Fiado' ? null : new Date().toISOString(),
-      cash_session_id: cashSession?.id || null
+      cash_session_id: cashId
     })
 
     gerarCupom59mm({
@@ -1896,14 +1952,17 @@ function PDVPage() {
       discount: itemDiscount + Number(saleDiscount || 0),
       addition: Number(addition || 0),
       total,
-      payment: paymentMethod
+      payment: paymentMethod,
+      valorPago: isCash ? valorPago : null,
+      troco: isCash ? Math.max(0, troco) : null
     })
 
     setCart([])
     setSaleDiscount('')
     setAddition('')
+    setAmountPaid('')
     setCustomerId('')
-    setMessage('Venda finalizada.')
+    setMessage(isCash && troco > 0 ? `Venda finalizada. Troco: ${money(troco)}.` : 'Venda finalizada.')
     await load()
   }
 
@@ -1979,6 +2038,42 @@ function PDVPage() {
           <div className="mini">Acréscimo<br/><b>{money(Number(addition || 0))}</b></div>
           <div className="mini">Total<br/><b className="text-2xl text-emerald-300">{money(total)}</b></div>
         </div>
+
+        {isCash && cart.length > 0 && (
+          <div className="mt-5 rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4 space-y-3">
+            <div className="grid md:grid-cols-4 gap-3 items-end">
+              <label className="md:col-span-2">
+                <span className="label">Valor pago pelo cliente</span>
+                <input
+                  className="input"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  placeholder={`Em branco = valor exato (${money(total)})`}
+                  value={amountPaid}
+                  onChange={e => setAmountPaid(e.target.value)}
+                />
+              </label>
+              <div className="mini">Valor pago<br/><b>{money(valorPago)}</b></div>
+              <div className={`mini ${troco < 0 ? 'border-red-500/50' : 'border-emerald-500/40'}`}>
+                {troco < 0 ? (
+                  <>Falta<br/><b className="text-2xl text-red-300">{money(-troco)}</b></>
+                ) : (
+                  <>Troco<br/><b className="text-2xl text-emerald-300">{money(troco)}</b></>
+                )}
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className="btn2 min-h-0 px-3 py-1.5 text-xs" onClick={() => setAmountPaid(String(total))}>Valor exato ({money(total)})</button>
+              {[10, 20, 50, 100, 200].map(v => (
+                <button key={v} type="button" className="btn2 min-h-0 px-3 py-1.5 text-xs" onClick={() => setAmountPaid(String(v))}>{money(v)}</button>
+              ))}
+              {amountPaid !== '' && (
+                <button type="button" className="btn2 min-h-0 px-3 py-1.5 text-xs" onClick={() => setAmountPaid('')}>Limpar</button>
+              )}
+            </div>
+          </div>
+        )}
 
         <button className="btn mt-5 w-full" disabled={!cart.length} onClick={finishSale}>Finalizar venda</button>
         {message && <p className="mt-4 mini">{message}</p>}
