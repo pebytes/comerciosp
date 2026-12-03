@@ -881,8 +881,8 @@ function Dashboard() {
     - financeiro.filter(e => e.paid_at && ['saida', 'sangria', 'pagar', 'cancelada'].includes(e.type))
       .reduce((a, e) => a + Number(e.amount || 0), 0)
 
-  const aReceber = financeiro.filter(e => e.type === 'receber' && !e.paid_at).reduce((a, e) => a + Number(e.amount || 0), 0)
-  const aPagar = financeiro.filter(e => e.type === 'pagar' && !e.paid_at).reduce((a, e) => a + Number(e.amount || 0), 0)
+  const aReceber = financeiro.filter(e => e.type === 'receber' && !e.paid_at).reduce((a, e) => a + Math.max(0, Number(e.amount || 0) - Number(e.paid_amount || 0)), 0)
+  const aPagar = financeiro.filter(e => e.type === 'pagar' && !e.paid_at).reduce((a, e) => a + Math.max(0, Number(e.amount || 0) - Number(e.paid_amount || 0)), 0)
 
   const ordensPendentes = ordens.filter(o => o.payment_status !== 'pago').reduce((a, o) => a + Number(o.total || 0), 0)
 
@@ -1466,19 +1466,34 @@ function FinancePage() {
   const entradaTypes = ['entrada', 'suprimento', 'abertura']
   const saidaTypes = ['saida', 'sangria', 'pagar', 'cancelada']
 
+  // Quanto ainda falta receber/pagar de cada lançamento (suporta pagamento parcial)
+  const restanteDe = (e: any) => Math.max(0, Number(e.amount || 0) - Number(e.paid_amount || 0))
+
   const saldoAtual =
     entries.filter(e => e.paid_at && entradaTypes.includes(e.type)).reduce((a, e) => a + Number(e.amount || 0) - Number(e.fee || 0), 0)
     - entries.filter(e => e.paid_at && saidaTypes.includes(e.type)).reduce((a, e) => a + Number(e.amount || 0), 0)
 
-  const aReceber = entries.filter(e => e.type === 'receber' && !e.paid_at).reduce((a, e) => a + Number(e.amount || 0), 0)
-  const aPagar = entries.filter(e => e.type === 'pagar' && !e.paid_at).reduce((a, e) => a + Number(e.amount || 0), 0)
+  const aReceber = entries.filter(e => e.type === 'receber' && !e.paid_at).reduce((a, e) => a + restanteDe(e), 0)
+  const aPagar = entries.filter(e => e.type === 'pagar' && !e.paid_at).reduce((a, e) => a + restanteDe(e), 0)
   const saldoPrevisto = saldoAtual + aReceber - aPagar
 
-  // Aging: contas vencidas e a vencer nos próximos 7 dias
+  // Aging: contas vencidas e a vencer nos próximos 7 dias (com saldo em aberto)
   const hojeStr = today()
-  const vencidas = entries.filter(e => !e.paid_at && e.due_date && e.due_date < hojeStr && ['receber', 'pagar'].includes(e.type))
+  const vencidas = entries.filter(e => !e.paid_at && e.due_date && e.due_date < hojeStr && ['receber', 'pagar'].includes(e.type) && restanteDe(e) > 0.004)
     .sort((a, b) => String(a.due_date).localeCompare(String(b.due_date)))
-  const vencendo = entries.filter(e => !e.paid_at && e.due_date && e.due_date >= hojeStr && e.due_date <= dateDaysAgo(-7) && ['receber', 'pagar'].includes(e.type))
+  const vencendo = entries.filter(e => !e.paid_at && e.due_date && e.due_date >= hojeStr && e.due_date <= dateDaysAgo(-7) && ['receber', 'pagar'].includes(e.type) && restanteDe(e) > 0.004)
+
+  // Fiado agrupado por cliente (só contas com saldo em aberto)
+  const fiadoClientes = (Object.values(entries
+    .filter(e => e.type === 'receber' && !e.paid_at && restanteDe(e) > 0.004)
+    .reduce((acc: Record<string, { nome: string; customer_id: string | null; total: number; qtd: number }>, e) => {
+      const key = e.customer_id || 'sem-cliente'
+      if (!acc[key]) acc[key] = { nome: e.customers?.name || 'Sem cliente vinculado', customer_id: e.customer_id || null, total: 0, qtd: 0 }
+      acc[key].total += restanteDe(e)
+      acc[key].qtd += 1
+      return acc
+    }, {})) as { nome: string; customer_id: string | null; total: number; qtd: number }[])
+    .sort((a, b) => b.total - a.total)
 
   // DRE simplificado do mês (regime: pago no mês)
   const entradasMes = entries.filter(e => e.paid_at && String(e.paid_at).slice(0, 7) === month && entradaTypes.includes(e.type))
@@ -1572,14 +1587,112 @@ function FinancePage() {
     await load()
   }
 
-  async function pay(entry: any) {
+  async function baixaFinanceira(entry: any) {
+    const restante = restanteDe(entry)
+    const entrada = entry.type === 'receber'
+    const valorStr = prompt(
+      `${entrada ? 'Valor recebido do cliente' : 'Valor pago'} — restante: ${money(restante)}\n(Valor cheio quita a conta; menor registra pagamento parcial.)`,
+      restante.toFixed(2)
+    )
+    if (valorStr === null) return
+    const valor = Number(valorStr.replace(',', '.'))
+    if (!valor || valor <= 0) return setMessage('Valor inválido.')
+    const forma = (prompt('Forma de pagamento (Dinheiro, Pix, Cartão de débito, Cartão de crédito):', 'Dinheiro') || 'Dinheiro').trim()
     const user_id = await getUserId()
-    await supabase
+    const novoPago = Number(entry.paid_amount || 0) + valor
+    const quitado = valor >= restante - 0.005
+
+    const { error } = await supabase
       .from('financial_entries')
-      .update({ paid_at: new Date().toISOString() })
+      .update({
+        paid_amount: quitado ? Number(entry.amount || 0) : novoPago,
+        ...(quitado ? { paid_at: new Date().toISOString() } : {})
+      })
       .eq('id', entry.id)
       .eq('user_id', user_id)
+    if (error) return setMessage(error.message)
 
+    // Dinheiro que entrou do fiado: registra como entrada para cair no saldo e no DRE
+    if (entrada) {
+      await supabase.from('financial_entries').insert({
+        user_id,
+        customer_id: entry.customer_id || null,
+        sale_id: entry.sale_id || null,
+        service_order_id: entry.service_order_id || null,
+        romaneio_id: entry.romaneio_id || null,
+        description: `${quitado ? 'Recebimento' : 'Recebimento parcial'} — ${entry.description}`,
+        type: 'entrada',
+        category: entry.category || 'Receita de vendas',
+        payment_method: forma,
+        amount: valor,
+        paid_at: new Date().toISOString()
+      })
+    }
+
+    setMessage(
+      quitado
+        ? `Conta quitada (${money(valor)} em ${forma}).`
+        : `${entrada ? 'Recebimento' : 'Pagamento'} parcial de ${money(valor)} registrado. Restante: ${money(Math.max(0, restante - valor))}.`
+    )
+    await load()
+  }
+
+  // Recebe do cliente distribuindo pelas contas mais antigas primeiro
+  async function receberCliente(c: { nome: string; customer_id: string | null }) {
+    const contas = entries
+      .filter(e => e.type === 'receber' && !e.paid_at && restanteDe(e) > 0.004 && (e.customer_id || 'sem-cliente') === (c.customer_id || 'sem-cliente'))
+      .sort((a, b) => String(a.due_date || a.created_at).localeCompare(String(b.due_date || b.created_at)))
+    if (!contas.length) return
+
+    const total = contas.reduce((a, e) => a + restanteDe(e), 0)
+    const valorStr = prompt(
+      `${c.nome} tem ${contas.length} conta(s) em aberto — total ${money(total)}.\nQuanto o cliente pagou agora? (Valor cheio quita tudo.)`,
+      total.toFixed(2)
+    )
+    if (valorStr === null) return
+    const valor = Number(valorStr.replace(',', '.'))
+    if (!valor || valor <= 0) return setMessage('Valor inválido.')
+    const forma = (prompt('Forma de pagamento (Dinheiro, Pix, Cartão de débito, Cartão de crédito):', 'Dinheiro') || 'Dinheiro').trim()
+    const user_id = await getUserId()
+
+    let falta = valor
+    const detalhes: string[] = []
+    for (const conta of contas) {
+      if (falta <= 0.004) break
+      const quita = falta >= restanteDe(conta) - 0.005
+      const pagoAgora = quita ? restanteDe(conta) : falta
+      const novoPago = Number(conta.paid_amount || 0) + pagoAgora
+
+      const { error } = await supabase
+        .from('financial_entries')
+        .update({
+          paid_amount: quita ? Number(conta.amount || 0) : novoPago,
+          ...(quita ? { paid_at: new Date().toISOString() } : {})
+        })
+        .eq('id', conta.id)
+        .eq('user_id', user_id)
+      if (error) return setMessage(error.message)
+
+      detalhes.push(`${conta.description}: ${quita ? 'quitada' : `parcial ${money(pagoAgora)}`}`)
+      falta -= pagoAgora
+    }
+
+    // Dinheiro que entrou do fiado (uma só entrada pelo total)
+    await supabase.from('financial_entries').insert({
+      user_id,
+      customer_id: c.customer_id || null,
+      description: `Recebimento de fiado — ${c.nome}`,
+      type: 'entrada',
+      category: contas[0].category || 'Receita de vendas',
+      payment_method: forma,
+      amount: valor,
+      paid_at: new Date().toISOString()
+    })
+
+    setMessage(
+      `Recebido ${money(valor)} de ${c.nome} (${forma}). ${detalhes.join(' · ')}` +
+      (falta > 0.004 ? ` · Pagou ${money(valor - falta)} a mais que o restante — confira se era crédito para o cliente.` : '')
+    )
     await load()
   }
 
@@ -1626,7 +1739,7 @@ function FinancePage() {
                 {vencidas.slice(0, 8).map(e => (
                   <li key={e.id} className="flex items-center justify-between gap-2">
                     <span className="truncate">{e.description} <span className="text-gray-400">· {e.type === 'receber' ? 'a receber' : 'a pagar'}</span></span>
-                    <span className="shrink-0"><b className="text-red-600">{money(e.amount)}</b> <span className="text-xs text-gray-400">{brDate(e.due_date)}</span></span>
+                    <span className="shrink-0"><b className="text-red-600">{money(restanteDe(e))}</b> <span className="text-xs text-gray-400">{brDate(e.due_date)}</span></span>
                   </li>
                 ))}
                 {vencidas.length > 8 && <li className="text-xs text-gray-400">+ {vencidas.length - 8} outras…</li>}
@@ -1638,7 +1751,7 @@ function FinancePage() {
                 {vencendo.slice(0, 8).map(e => (
                   <li key={e.id} className="flex items-center justify-between gap-2">
                     <span className="truncate">{e.description}</span>
-                    <span className="shrink-0"><b>{money(e.amount)}</b> <span className="text-xs text-gray-400">{brDate(e.due_date)}</span></span>
+                    <span className="shrink-0"><b>{money(restanteDe(e))}</b> <span className="text-xs text-gray-400">{brDate(e.due_date)}</span></span>
                   </li>
                 ))}
                 {!vencendo.length && <li className="text-xs text-gray-400">Nenhuma conta a vencer.</li>}
@@ -1647,6 +1760,27 @@ function FinancePage() {
           </div>
         </section>
       )}
+
+      {/* ── Fiado por cliente ── */}
+      <section className="panel">
+        <h3>Fiado por cliente (a receber)</h3>
+        {fiadoClientes.length ? (
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {fiadoClientes.map(c => (
+              <div key={c.customer_id || c.nome} className="mini flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="truncate font-bold text-gray-900">{c.nome}</p>
+                  <p className="text-xs text-gray-500">{c.qtd} conta(s) em aberto</p>
+                  <b className="text-amber-600">{money(c.total)}</b>
+                </div>
+                <button type="button" className="btn" onClick={() => receberCliente(c)}>Receber</button>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="text-sm text-gray-400">Nenhum fiado em aberto — tudo recebido!</p>
+        )}
+      </section>
 
       <form onSubmit={save} className="panel">
         <div className="flex items-center justify-between gap-3 mb-4">
@@ -1798,11 +1932,15 @@ function FinancePage() {
                   <td><span className="tag-green" style={{ background: 'rgba(234,179,8,.15)', color: '#a16207' }}>{e.category || 'Diversos'}</span></td>
                   <td>{e.payment_method || '-'}</td>
                   <td>{e.customers?.name || e.suppliers?.name || '-'}</td>
-                  <td>{money(e.amount)}</td>
+                  <td>{money(e.amount)}{Number(e.paid_amount || 0) > 0 && !e.paid_at ? <span className="block text-xs text-gray-400">Resta {money(restanteDe(e))}</span> : null}</td>
                   <td>{Number(e.fee || 0) > 0 ? <span className="text-amber-600">{money(e.fee)}</span> : '-'}</td>
-                  <td>{e.paid_at ? <span className="tag-green">Pago</span> : <span className="tag-yellow">Aberto</span>}</td>
+                  <td>{e.paid_at
+                    ? <span className="tag-green">Pago</span>
+                    : Number(e.paid_amount || 0) > 0
+                      ? <span className="tag-yellow">Parcial</span>
+                      : <span className="tag-yellow">Aberto</span>}</td>
                   <td className="space-x-2 whitespace-nowrap">
-                    {!e.paid_at && <button className="btn2" onClick={() => pay(e)}>Baixar</button>}
+                    {!e.paid_at && <button className="btn2" onClick={() => baixaFinanceira(e)}>{e.type === 'receber' ? 'Receber' : e.type === 'pagar' ? 'Pagar' : 'Baixar'}</button>}
                     <button className="btn2" onClick={() => edit(e)}>Alterar</button>
                     <button className="btn-danger" onClick={() => remove(e)}>Excluir</button>
                   </td>
