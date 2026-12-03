@@ -1115,10 +1115,23 @@ function CashPage() {
     .filter(e => saidaTypes.includes(e.type))
     .reduce((a, e) => a + Number(e.amount || 0), 0)
 
-  const expected = Number(session?.opening_amount || 0) + entradas - saidas
-  const difference = closingAmount === '' ? 0 : Number(closingAmount || 0) - expected
+  // Dinheiro que deveria estar na gaveta (não inclui Pix/cartão)
+  const ehDinheiro = (m: string) => (m || '').toLowerCase() === 'dinheiro'
+  const somaDinheiro = (desdeISO: string | null, tipos: string[]) =>
+    entries
+      .filter(e => (!desdeISO || String(e.created_at) >= desdeISO) && ehDinheiro(e.payment_method) && tipos.includes(e.type))
+      .reduce((a, e) => a + Number(e.amount || 0), 0)
+  // Com sessão aberta: valor inicial + entradas/saídas EM DINHEIRO desde a abertura.
+  // Sem sessão: saldo de dinheiro do mês filtrado.
+  // (abertura/fechamento ficam de fora: o valor inicial já vem da sessão)
+  const dinheiroEmCaixa = session
+    ? Number(session.opening_amount || 0)
+      + somaDinheiro(session.opened_at, ['entrada', 'suprimento'])
+      - somaDinheiro(session.opened_at, ['saida', 'sangria'])
+    : somaDinheiro(null, ['entrada', 'suprimento']) - somaDinheiro(null, ['saida', 'sangria'])
 
-  // Recebimentos (vendas/OS/romaneios pagos) por forma de pagamento no período filtrado
+  // Diferença do fechamento: contado NA GAVETA x esperado EM DINHEIRO
+  const difference = closingAmount === '' ? 0 : Number(closingAmount || 0) - dinheiroEmCaixa
   const FORMAS_ORDEM = ['Dinheiro', 'Pix', 'Cartão de crédito', 'Cartão de débito', 'Fiado']
   const recebimentos = entries.filter(e => e.type === 'entrada')
   const porForma = (Object.values(recebimentos.reduce((acc: Record<string, { nome: string; total: number }>, e) => {
@@ -1131,13 +1144,6 @@ function CashPage() {
     const ib = FORMAS_ORDEM.indexOf(b.nome)
     return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib) || b.total - a.total
   })
-
-  // Dinheiro que deveria estar na gaveta (não inclui Pix/cartão)
-  const ehDinheiro = (m: string) => (m || '').toLowerCase() === 'dinheiro'
-  const dinheiroEmCaixa =
-    Number(session?.opening_amount || 0)
-    + entries.filter(e => entradaTypes.includes(e.type) && ehDinheiro(e.payment_method)).reduce((a, e) => a + Number(e.amount || 0), 0)
-    - entries.filter(e => saidaTypes.includes(e.type) && ehDinheiro(e.payment_method)).reduce((a, e) => a + Number(e.amount || 0), 0)
 
   async function openCash() {
     const user_id = await getUserId()
@@ -1190,14 +1196,14 @@ function CashPage() {
       return
     }
     const value = Number(closingAmount || 0)
-    const diff = value - expected
+    const diff = value - dinheiroEmCaixa
 
     await supabase
       .from('cash_sessions')
       .update({
         closed_at: new Date().toISOString(),
         closing_amount: value,
-        expected_amount: expected,
+        expected_amount: dinheiroEmCaixa,
         difference: diff,
         status: 'fechado'
       })
@@ -1253,7 +1259,7 @@ function CashPage() {
         <Card title="Valor inicial" value={money(Number(session?.opening_amount || 0))} icon={Banknote} />
         <Card title="Entradas" value={money(entradas)} icon={Receipt} />
         <Card title="Saídas" value={money(saidas)} icon={CalendarCheck} />
-        <Card title="Valor esperado" value={money(expected)} icon={BarChart3} />
+        <Card title="Esperado em dinheiro" value={money(dinheiroEmCaixa)} icon={BarChart3} />
       </div>
 
       <section className="panel">
@@ -1268,7 +1274,7 @@ function CashPage() {
           {!porForma.length && <p className="text-sm text-gray-400">Sem recebimentos no período.</p>}
         </div>
         <p className="mt-3 text-xs text-gray-500">
-          Dinheiro em caixa (esperado): <b className="text-amber-600">{money(dinheiroEmCaixa)}</b> — valor inicial + entradas em dinheiro − sangrias/saídas em dinheiro (não inclui Pix e cartão, que ficam no extrato).
+          Dinheiro em caixa (esperado): <b className="text-amber-600">{money(dinheiroEmCaixa)}</b> — valor inicial/troco + entradas em dinheiro − sangrias e saídas em dinheiro (não inclui Pix e cartão, que ficam no extrato).
         </p>
       </section>
 
@@ -1321,6 +1327,7 @@ function CashPage() {
                 <b className={difference < 0 ? 'text-red-500' : 'text-amber-600'}>
                   {money(difference)}
                 </b>
+                <p className="mt-1 text-xs text-gray-500">Esperado em dinheiro: {money(dinheiroEmCaixa)}</p>
               </div>
 
               <button className="btn self-end" onClick={closeCash}>Fechar caixa</button>
