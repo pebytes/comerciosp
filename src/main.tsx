@@ -1252,6 +1252,41 @@ function CashPage() {
     await load()
   }
 
+  async function quickDespesa() {
+    const value = Number(prompt('Valor da despesa/compra (ex: 45.90):') || 0)
+    if (!value) return
+
+    const description = (prompt('Descrição (ex: compra de capinhas no centro):') || '').trim()
+
+    const categoria = (prompt(
+      'Categoria (Custo de mercadoria, Transporte/Frete, Embalagens, Manutenção, Marketing, Aluguel, Energia, Água, Internet/Telefone, Diversos):',
+      'Custo de mercadoria'
+    ) || 'Custo de mercadoria').trim()
+
+    const forma = (prompt('Forma de pagamento (Dinheiro, Pix, Cartão de débito, Cartão de crédito):', 'Pix') || 'Pix').trim()
+
+    const user_id = await getUserId()
+
+    await supabase.from('financial_entries').insert({
+      user_id,
+      description: description || 'Despesa avulsa',
+      type: 'saida',
+      category: categoria || 'Custo de mercadoria',
+      payment_method: forma,
+      amount: value,
+      paid_at: new Date().toISOString(),
+      cash_session_id: session?.id || null
+    })
+
+    setMessage(
+      `Despesa de ${money(value)} registrada (${forma}). ` +
+      (forma.toLowerCase() === 'dinheiro'
+        ? 'Como foi paga em dinheiro, o valor sai da gaveta.'
+        : 'Como não foi paga em dinheiro, não afeta o dinheiro em caixa.')
+    )
+    await load()
+  }
+
   return (
     <div className="space-y-4">
       <div className="grid md:grid-cols-5 gap-4">
@@ -1285,6 +1320,7 @@ function CashPage() {
           <div className="grid md:grid-cols-3 gap-3 mt-4">
             <button className="btn2" onClick={() => quickEntry('sangria')}>Sangria</button>
             <button className="btn2" onClick={() => quickEntry('suprimento')}>Suprimento</button>
+            <button className="btn2" onClick={quickDespesa}>Despesa / compra</button>
           </div>
         </section>
       ) : homeShopAccount === false ? (
@@ -1309,7 +1345,7 @@ function CashPage() {
           )}
 
           {session && (
-            <div className="grid md:grid-cols-5 gap-3">
+            <div className="grid md:grid-cols-6 gap-3">
               <div>
                 <label className="label">Valor contado no caixa</label>
                 <input
@@ -1333,6 +1369,7 @@ function CashPage() {
               <button className="btn self-end" onClick={closeCash}>Fechar caixa</button>
               <button className="btn2 self-end" onClick={() => quickEntry('sangria')}>Sangria</button>
               <button className="btn2 self-end" onClick={() => quickEntry('suprimento')}>Suprimento</button>
+              <button className="btn2 self-end" onClick={quickDespesa}>Despesa / compra</button>
             </div>
           )}
 
