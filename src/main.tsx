@@ -5,14 +5,20 @@ import * as XLSX from 'xlsx'
 import {
   Banknote, BarChart3, CalendarCheck, Download, Home, LogOut, Menu, Package, PenLine,
   Receipt, FileText, Save, Search, Settings, ShoppingCart, Trash2, Upload, UserRound, Wrench, ClipboardList, X,
-  TrendingUp, Wallet, ShieldCheck, AlertTriangle, Percent
+  TrendingUp, Wallet, ShieldCheck, AlertTriangle, Percent, Truck, Calculator, Boxes, Palette, Layers
 } from 'lucide-react'
 import { supabase } from './lib/supabase'
 import { montarCsvProdutos, lerLinhasPlanilha, mapearColunas, parseNumeroPlanilha, parseAtivoPlanilha } from './lib/planilha'
 import { LineChart, BarChart, DonutChart, HBarChart, KpiCard, Legenda } from './lib/charts'
+import CvOrcamentos from './cv/CvOrcamentos'
+import CvOsProducao from './cv/CvOsProducao'
+import CvKanban from './cv/CvKanban'
+import CvEntregas from './cv/CvEntregas'
+import CvPrecificacao from './cv/CvPrecificacao'
+import CvMateriais from './cv/CvMateriais'
 import './styles.css'
 
-type Page = 'dashboard' | 'caixa' | 'pdv' | 'ordens' | 'financeiro' | 'relatorios' | 'produtos' | 'clientes' | 'romaneios' | 'ordens_servico' | 'historico_cliente' | 'configuracoes' | 'fiscal' | 'seguranca'
+type Page = 'dashboard' | 'caixa' | 'pdv' | 'ordens' | 'financeiro' | 'relatorios' | 'produtos' | 'clientes' | 'romaneios' | 'ordens_servico' | 'historico_cliente' | 'configuracoes' | 'fiscal' | 'seguranca' | 'cv_orcamentos' | 'cv_os' | 'cv_kanban' | 'cv_entregas' | 'cv_precificacao' | 'cv_materiais'
 
 type Product = {
   id?: string
@@ -95,8 +101,8 @@ const ROLE_LABEL: Record<UserRole, string> = {
 const ROLE_PAGES: Record<UserRole, Page[] | null> = {
   admin: null,
   gerente: null,
-  vendedor: ['dashboard', 'pdv', 'ordens', 'ordens_servico', 'clientes', 'historico_cliente', 'produtos', 'romaneios'],
-  estoquista: ['dashboard', 'produtos', 'ordens', 'ordens_servico', 'romaneios']
+  vendedor: ['dashboard', 'pdv', 'ordens', 'ordens_servico', 'clientes', 'historico_cliente', 'produtos', 'romaneios', 'cv_orcamentos', 'cv_os', 'cv_kanban', 'cv_entregas', 'cv_precificacao'],
+  estoquista: ['dashboard', 'produtos', 'ordens', 'ordens_servico', 'romaneios', 'cv_os', 'cv_kanban', 'cv_materiais']
 }
 
 async function getMyRole(): Promise<UserRole> {
@@ -636,7 +642,7 @@ function Sidebar({
   storeName: string
   role: UserRole
 }) {
-  const todosItems = [
+  const lojaItems = [
     { id: 'dashboard', label: 'Dashboard', icon: Home },
     { id: 'caixa', label: 'Caixa', icon: Banknote },
     { id: 'pdv', label: 'PDV', icon: ShoppingCart },
@@ -652,8 +658,21 @@ function Sidebar({
     { id: 'configuracoes', label: 'Configurações', icon: Settings }
   ] as const
 
+  const cvItems = [
+    { id: 'cv_orcamentos', label: 'Orçamentos', icon: FileText },
+    { id: 'cv_os', label: 'OS Produção', icon: ClipboardList },
+    { id: 'cv_kanban', label: 'Kanban Produção', icon: Layers },
+    { id: 'cv_entregas', label: 'Entregas / Instalação', icon: Truck },
+    { id: 'cv_precificacao', label: 'Precificação', icon: Calculator },
+    { id: 'cv_materiais', label: 'Materiais / Estoque', icon: Boxes }
+  ] as const
+
   const permitidas = ROLE_PAGES[role]
-  const items = (permitidas ? todosItems.filter(i => permitidas.includes(i.id as Page)) : todosItems)
+  const filterItems = <T extends { id: string }>(items: readonly T[]) =>
+    (permitidas ? items.filter(i => permitidas.includes(i.id as Page)) : items) as T[]
+
+  const lojaVisiveis = filterItems(lojaItems)
+  const cvVisiveis = filterItems(cvItems)
 
   async function logout() {
     setMobileOpen(false)
@@ -667,6 +686,33 @@ function Sidebar({
 
   const showLabels = mobileOpen || !collapsed
   const storeInitial = (storeName || 'Loja').trim().charAt(0).toUpperCase() || 'L'
+
+  function renderNavItem(item: { id: string; label: string; icon: any }) {
+    const Icon = item.icon
+    return (
+      <button
+        key={item.id}
+        type="button"
+        onClick={() => navigate(item.id as Page)}
+        className={`nav ${collapsed ? 'lg:justify-center lg:px-2' : ''} ${page === item.id ? 'nav-active' : ''}`}
+        title={item.label}
+      >
+        <Icon size={19} className="shrink-0" />
+        {showLabels && <span className="truncate">{item.label}</span>}
+      </button>
+    )
+  }
+
+  function renderSection(label: string) {
+    if (!showLabels) {
+      return <div className="my-2 border-t border-gray-200" />
+    }
+    return (
+      <div className="px-3 pb-1 pt-4">
+        <p className="text-[11px] font-extrabold uppercase tracking-[0.14em] text-gray-400">{label}</p>
+      </div>
+    )
+  }
 
   return (
     <>
@@ -723,22 +769,20 @@ function Sidebar({
           </button>
         </div>
 
-        <nav className="mt-3 flex-1 space-y-1 overflow-y-auto overflow-x-hidden pr-1">
-          {items.map(item => {
-            const Icon = item.icon
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => navigate(item.id as Page)}
-                className={`nav ${collapsed ? 'lg:justify-center lg:px-2' : ''} ${page === item.id ? 'nav-active' : ''}`}
-                title={item.label}
-              >
-                <Icon size={19} className="shrink-0" />
-                {showLabels && <span className="truncate">{item.label}</span>}
-              </button>
-            )
-          })}
+        <nav className="mt-1 flex-1 overflow-y-auto overflow-x-hidden pr-1">
+          {lojaVisiveis.length > 0 && (
+            <div className="space-y-1">
+              {renderSection('Loja')}
+              {lojaVisiveis.map(renderNavItem)}
+            </div>
+          )}
+
+          {cvVisiveis.length > 0 && (
+            <div className="mt-2 space-y-1">
+              {renderSection('Comunicação visual')}
+              {cvVisiveis.map(renderNavItem)}
+            </div>
+          )}
         </nav>
 
         <button
@@ -5475,7 +5519,13 @@ function App() {
     historico_cliente: 'Histórico do Cliente',
     configuracoes: 'Configurações',
     fiscal: 'Documentos Fiscais',
-    seguranca: 'Segurança e Perfis'
+    seguranca: 'Segurança e Perfis',
+    cv_orcamentos: 'Orçamentos (Comunicação Visual)',
+    cv_os: 'OS Produção',
+    cv_kanban: 'Kanban de Produção',
+    cv_entregas: 'Entregas / Instalação',
+    cv_precificacao: 'Precificação',
+    cv_materiais: 'Materiais / Estoque'
   }
 
   // Bloqueio por perfil: se a página não é permitida, volta para o dashboard
@@ -5511,6 +5561,12 @@ function App() {
           {pageEfetiva === 'configuracoes' && <SettingsPage />}
           {pageEfetiva === 'fiscal' && <FiscalPage />}
           {pageEfetiva === 'seguranca' && <SecurityPage />}
+          {pageEfetiva === 'cv_orcamentos' && <CvOrcamentos />}
+          {pageEfetiva === 'cv_os' && <CvOsProducao />}
+          {pageEfetiva === 'cv_kanban' && <CvKanban />}
+          {pageEfetiva === 'cv_entregas' && <CvEntregas />}
+          {pageEfetiva === 'cv_precificacao' && <CvPrecificacao />}
+          {pageEfetiva === 'cv_materiais' && <CvMateriais />}
         </div>
       </main>
     </div>
