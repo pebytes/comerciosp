@@ -16,6 +16,7 @@ import CvKanban from './cv/CvKanban'
 import CvEntregas from './cv/CvEntregas'
 import CvPrecificacao from './cv/CvPrecificacao'
 import CvMateriais from './cv/CvMateriais'
+import PortalTerceiro from './cv/PortalTerceiro'
 import './styles.css'
 
 type Page = 'dashboard' | 'caixa' | 'pdv' | 'ordens' | 'financeiro' | 'relatorios' | 'produtos' | 'clientes' | 'romaneios' | 'ordens_servico' | 'historico_cliente' | 'configuracoes' | 'fiscal' | 'seguranca' | 'cv_orcamentos' | 'cv_os' | 'cv_kanban' | 'cv_entregas' | 'cv_precificacao' | 'cv_materiais'
@@ -40,8 +41,10 @@ type Customer = {
   id?: string
   user_id?: string
   name: string
+  company?: string | null
   document: string | null
   phone: string | null
+  email?: string | null
   address: string | null
   notes: string | null
 }
@@ -144,8 +147,10 @@ function exportCsvFinanceiro(entries: any[]) {
 
 const emptyCustomer: Customer = {
   name: '',
+  company: '',
   document: '',
   phone: '',
+  email: '',
   address: '',
   notes: ''
 }
@@ -785,10 +790,21 @@ function Sidebar({
           )}
         </nav>
 
+        <a
+          href="/portal"
+          target="_blank"
+          rel="noreferrer"
+          className={`nav mt-3 text-gray-600 ${collapsed ? 'lg:justify-center lg:px-2' : ''}`}
+          title="Portal do Terceiro"
+        >
+          <UserRound size={19} className="shrink-0" />
+          {showLabels && <span>Portal do Terceiro ↗</span>}
+        </a>
+
         <button
           type="button"
           onClick={logout}
-          className={`nav mt-3 text-red-500 ${collapsed ? 'lg:justify-center lg:px-2' : ''}`}
+          className={`nav mt-1 text-red-500 ${collapsed ? 'lg:justify-center lg:px-2' : ''}`}
           title="Sair"
         >
           <LogOut size={19} className="shrink-0" />
@@ -3327,6 +3343,11 @@ function CustomersPage() {
           </div>
 
           <div>
+            <label className="label">Nome da empresa</label>
+            <input className="input" placeholder="Empresa (usado no Portal do Terceiro)" value={form.company || ''} onChange={e => setForm({ ...form, company: e.target.value })} />
+          </div>
+
+          <div>
             <label className="label">CPF/CNPJ</label>
             <input className="input" placeholder="CPF ou CNPJ" value={form.document || ''} onChange={e => setForm({ ...form, document: e.target.value })} />
           </div>
@@ -3337,15 +3358,22 @@ function CustomersPage() {
           </div>
 
           <div>
+            <label className="label">E-mail</label>
+            <input className="input" placeholder="email@exemplo.com" value={form.email || ''} onChange={e => setForm({ ...form, email: e.target.value })} />
+          </div>
+
+          <div>
             <label className="label">Endereço</label>
             <input className="input" placeholder="Endereço" value={form.address || ''} onChange={e => setForm({ ...form, address: e.target.value })} />
           </div>
 
-          <div className="md:col-span-2">
+          <div className="md:col-span-3">
             <label className="label">Observações</label>
             <input className="input" placeholder="Observações" value={form.notes || ''} onChange={e => setForm({ ...form, notes: e.target.value })} />
           </div>
         </div>
+
+        <p className="mt-3 text-xs text-gray-500">Dica: o <b>Portal do Terceiro</b> usa <b>Nome da empresa</b> + <b>Telefone</b> para login.</p>
 
         <button className="btn mt-4">{editingId ? 'Salvar alterações' : 'Adicionar cliente'}</button>
         {message && <p className="mini mt-4">{message}</p>}
@@ -3358,10 +3386,11 @@ function CustomersPage() {
             <thead>
               <tr>
                 <th>Nome</th>
+                <th>Empresa</th>
                 <th>CPF/CNPJ</th>
                 <th>Contato</th>
+                <th>E-mail</th>
                 <th>Endereço</th>
-                <th>Obs</th>
                 <th>Ações</th>
               </tr>
             </thead>
@@ -3369,10 +3398,11 @@ function CustomersPage() {
               {items.map(c => (
                 <tr key={c.id}>
                   <td>{c.name}</td>
+                  <td>{c.company || '-'}</td>
                   <td>{c.document || '-'}</td>
                   <td>{c.phone || '-'}</td>
+                  <td>{c.email || '-'}</td>
                   <td>{c.address || '-'}</td>
-                  <td>{c.notes || '-'}</td>
                   <td className="space-x-2 whitespace-nowrap">
                     <button className="btn2" onClick={() => openWhatsApp(c)}>WhatsApp</button>
                     <button className="btn2" onClick={() => edit(c)}>Alterar</button>
@@ -3380,7 +3410,7 @@ function CustomersPage() {
                   </td>
                 </tr>
               ))}
-              {!items.length && <tr><td colSpan={6} className="text-gray-400">Nenhum cliente cadastrado.</td></tr>}
+              {!items.length && <tr><td colSpan={7} className="text-gray-400">Nenhum cliente cadastrado.</td></tr>}
             </tbody>
           </table>
         </div>
@@ -5573,4 +5603,10 @@ function App() {
   )
 }
 
-createRoot(document.getElementById('root')!).render(<App />)
+function Root() {
+  const path = window.location.pathname.toLowerCase()
+  if (path.startsWith('/portal')) return <PortalTerceiro />
+  return <App />
+}
+
+createRoot(document.getElementById('root')!).render(<Root />)
